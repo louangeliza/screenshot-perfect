@@ -1,6 +1,6 @@
 # Supermarket MIS
-- [ ] Establish typed mock service and shared workspace.
-- [ ] Dashboard, products, inventory, POS, and sales workflows.
-- [ ] Purchases, suppliers, employees, reports, and settings.
-- [ ] Verify calculations, checkout, navigation, and mobile layout.
-- [ ] Use the confirmed windmart name throughout the workspace and receipts.
+- [x] Establish typed mock service and shared workspace.
+- [x] Dashboard, products, inventory, POS, and sales workflows.
+- [x] Purchases, suppliers, employees, reports, and settings.
+- [x] Verify calculations, checkout, navigation, and mobile layout.
+- [x] Use the confirmed windmart name throughout the workspace and receipts.

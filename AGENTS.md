@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- All data access goes through `src/services/mis-service.ts` (MisService interface); the mock adapter is swapped for a custom REST client later. Why: the backend is built separately and views must not change.
+- Store rules (stock, checkout, refunds, receiving) live in the service, not in views. Why: one place to test and to mirror the backend.
+- Do not add Supabase/Cloud, server functions or API endpoints. Why: the owner's own backend will provide them.
