@@ -11,6 +11,7 @@ import { healthRouter } from "./routes/health.routes";
 import { productsRouter } from "./routes/products.routes";
 import { suppliersRouter } from "./routes/suppliers.routes";
 import { purchasesRouter } from "./routes/purchases.routes";
+import { salesRouter } from "./routes/sales.routes";
 
 export const app = express();
 
@@ -45,6 +46,7 @@ app.use(`${env.API_PREFIX}/products`, productsRouter);
 app.use(`${env.API_PREFIX}/categories`, categoriesRouter);
 app.use(`${env.API_PREFIX}/suppliers`, suppliersRouter);
 app.use(`${env.API_PREFIX}/purchases`, purchasesRouter);
+app.use(`${env.API_PREFIX}/sales`, salesRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
