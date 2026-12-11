@@ -35,6 +35,19 @@ npm run dev
 
 Check the API at `http://localhost:4000/api/v1/health`.
 
+Open the interactive Swagger documentation at `http://localhost:4000/api-docs` while running locally. Swagger UI is disabled when `NODE_ENV=production`.
+
+## Swagger API documentation
+
+Swagger UI is available at `http://localhost:4000/api-docs` during development. Use **Try it out** on an endpoint to send requests. For protected endpoints:
+
+1. Run `POST /auth/login` and copy the `data.token` value from the response.
+2. Click **Authorize** at the top of Swagger UI.
+3. Paste the token into the Bearer authentication field and authorize.
+4. Protected endpoints will use that token automatically. Click **Logout** in the Authorize dialog when finished.
+
+The documentation describes the currently implemented Health, Authentication, and Products endpoints. Swagger UI is disabled in production by default.
+
 ## Authentication
 
 All endpoints below are prefixed with `/api/v1`.
