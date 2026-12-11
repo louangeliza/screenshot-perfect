@@ -31,8 +31,9 @@ productsRouter.get("/", async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
     const search = String(req.query.search ?? "").trim();
     const categoryId = req.query.categoryId ? String(req.query.categoryId) : undefined;
+    const archived = req.query.archived === "true";
     const where = {
-      archived: false,
+      archived,
       ...(categoryId ? { categoryId } : {}),
       ...(search ? {
         OR: [
@@ -43,7 +44,7 @@ productsRouter.get("/", async (req, res, next) => {
       } : {}),
     };
 
-    if (req.query.lowStock === "true") {
+    if (req.query.lowStock === "true" && !archived) {
       const matching = await prisma.product.findMany({
         where, include: { category: true }, orderBy: { name: "asc" },
       });
@@ -103,8 +104,8 @@ productsRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INV
 productsRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INVENTORY_STAFF), async (req, res, next) => {
   try {
     const parsed = updateProductInput.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ success: false, message: "Invalid product data", errors: parsed.error.flatten() });
+    if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+      res.status(400).json({ success: false, message: "Provide valid product fields to update", ...(parsed.success ? {} : { errors: parsed.error.flatten() }) });
       return;
     }
     const existing = await prisma.product.findFirst({
