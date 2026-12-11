@@ -1,8 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { Role } from "@prisma/client";
+import { requireAuth, requireRoles } from "../middleware/auth.middleware";
 
 export const productsRouter = Router();
+
+productsRouter.use(requireAuth);
 
 const productInput = z.object({
   name: z.string().trim().min(1),
@@ -82,7 +86,7 @@ productsRouter.get("/:id", async (req, res, next) => {
   }
 });
 
-productsRouter.post("/", async (req, res, next) => {
+productsRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INVENTORY_STAFF), async (req, res, next) => {
   try {
     const parsed = productInput.safeParse(req.body);
     if (!parsed.success) {
@@ -96,7 +100,7 @@ productsRouter.post("/", async (req, res, next) => {
   }
 });
 
-productsRouter.patch("/:id", async (req, res, next) => {
+productsRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INVENTORY_STAFF), async (req, res, next) => {
   try {
     const parsed = updateProductInput.safeParse(req.body);
     if (!parsed.success) {
@@ -119,7 +123,7 @@ productsRouter.patch("/:id", async (req, res, next) => {
   }
 });
 
-productsRouter.delete("/:id", async (req, res, next) => {
+productsRouter.delete("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), async (req, res, next) => {
   try {
     const existing = await prisma.product.findFirst({
       where: { id: req.params.id, archived: false },
