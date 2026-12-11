@@ -64,7 +64,8 @@ export function Purchases() {
   function openCreate() {
     setSupplierId(suppliers[0]?.id ?? '');
     setNotes('');
-    setLines(products.length ? [{ productId: products[0].id, quantity: 1, unitCost: products[0].cost }] : []);
+    const firstProduct = products[0];
+    setLines(firstProduct ? [{ productId: firstProduct.id, quantity: 1, unitCost: firstProduct.cost }] : []);
     setCreating(true);
   }
   function updateLine(index: number, patch: Partial<(typeof lines)[number]>) {
@@ -86,9 +87,10 @@ export function Purchases() {
   async function submitReceive(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!receiving || saving) return;
-    const items = receiving.items
-      .filter(item => (received[item.id] ?? 0) > 0)
-      .map(item => ({ itemId: item.id, quantity: received[item.id] }));
+    const items = receiving.items.flatMap(item => {
+      const quantity = received[item.id] ?? 0;
+      return quantity > 0 ? [{ itemId: item.id, quantity }] : [];
+    });
     if (!items.length) { toast.error('Enter at least one received quantity.'); return; }
     setSaving(true);
     try {
@@ -137,7 +139,11 @@ export function Purchases() {
             <Input type="number" min="0" step="any" required aria-label="Unit cost" value={line.unitCost} onChange={e => updateLine(index, { unitCost: Number(e.target.value) })} />
             <Button type="button" variant="ghost" size="icon" title="Remove line" disabled={lines.length === 1} onClick={() => setLines(current => current.filter((_, i) => i !== index))}><Trash2 /></Button>
           </div>)}
-          <Button type="button" variant="outline" onClick={() => products[0] && setLines(current => [...current, { productId: products[0].id, quantity: 1, unitCost: products[0].cost }])} disabled={!products.length}><Plus />Add product</Button>
+          <Button type="button" variant="outline" onClick={() => {
+            const firstProduct = products[0];
+            if (!firstProduct) return;
+            setLines(current => [...current, { productId: firstProduct.id, quantity: 1, unitCost: firstProduct.cost }]);
+          }} disabled={!products.length}><Plus />Add product</Button>
         </div>
         <div className="change-row"><span>Order total</span><strong><Money value={lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0)} /></strong></div>
         <div className="form-actions"><Button type="button" variant="outline" disabled={saving} onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" disabled={saving || !supplierId || !lines.length}>{saving ? 'Saving…' : 'Create order'}</Button></div>
