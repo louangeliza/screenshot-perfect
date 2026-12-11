@@ -1,7 +1,9 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import swaggerUi from "swagger-ui-express";
 import { env } from "./config/env";
+import { openApiSpec } from "./docs/openapi";
 import { errorHandler } from "./middleware/error.middleware";
 import { authRouter } from "./routes/auth.routes";
 import { healthRouter } from "./routes/health.routes";
@@ -10,13 +12,29 @@ import { productsRouter } from "./routes/products.routes";
 export const app = express();
 
 app.disable("x-powered-by");
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+      "script-src": ["'self'", "'unsafe-inline'"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+    },
+  },
+}));
 app.use(cors({ origin: env.FRONTEND_URL }));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (_req, res) => {
   res.json({ name: "Supermarket MIS API", version: "1.0.0" });
 });
+
+// Interactive API documentation. Keep this disabled in production unless explicitly needed.
+if (env.NODE_ENV !== "production") {
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+    customSiteTitle: "Supermarket MIS API Docs",
+    swaggerOptions: { persistAuthorization: true },
+  }));
+}
 
 app.use(`${env.API_PREFIX}/health`, healthRouter);
 app.use(`${env.API_PREFIX}/auth`, authRouter);
