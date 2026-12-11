@@ -197,7 +197,19 @@ export const openApiSpec = {
         summary: "Update a category",
         description: "Administrator, Manager, or Inventory Staff. Send a category name.",
         security: [{ bearerAuth: [] }],
-        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string", minLength: 1, maxLength: 100, example: "Rice & Grains" } } } } },
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string", minLength: 1, maxLength: 100, example: "Rice & Grains" },
+                },
+              },
+            },
+          },
+        },
         responses: { "200": { description: "Category updated" }, "400": { description: "Invalid category data" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "404": { description: "Category not found" }, "409": { description: "Category name already exists" } },
       },
       delete: {
