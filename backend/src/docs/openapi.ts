@@ -13,6 +13,8 @@ export const openApiSpec = {
     { name: "Authentication", description: "Login, account setup, and staff management" },
     { name: "Products", description: "Product and inventory catalog" },
     { name: "Categories", description: "Product category management" },
+    { name: "Suppliers", description: "Supplier contact and account records" },
+    { name: "Purchases", description: "Purchase orders and stock receiving" },
   ],
   components: {
     securitySchemes: {
@@ -84,6 +86,55 @@ export const openApiSpec = {
         type: "object",
         required: ["name"],
         properties: { name: { type: "string", minLength: 1, maxLength: 100, example: "Grains & Rice" } },
+      },
+      SupplierInput: {
+        type: "object",
+        required: ["name"],
+        properties: {
+          name: { type: "string", example: "Kigali Wholesale Ltd" },
+          contact: { type: "string", nullable: true, example: "Jean Claude" },
+          email: { type: "string", format: "email", nullable: true, example: "orders@example.com" },
+          phone: { type: "string", nullable: true, example: "+250788000000" },
+          address: { type: "string", nullable: true, example: "Kigali, Rwanda" },
+          notes: { type: "string", nullable: true },
+        },
+      },
+      PurchaseInput: {
+        type: "object",
+        required: ["supplierId", "items"],
+        properties: {
+          supplierId: { type: "string" },
+          notes: { type: "string", nullable: true },
+          items: {
+            type: "array", minItems: 1,
+            items: {
+              type: "object",
+              required: ["productId", "quantity", "unitCost"],
+              properties: {
+                productId: { type: "string" },
+                quantity: { type: "integer", minimum: 1, example: 50 },
+                unitCost: { type: "number", minimum: 0, example: 1800 },
+              },
+            },
+          },
+        },
+      },
+      ReceivePurchaseInput: {
+        type: "object",
+        required: ["items"],
+        properties: {
+          items: {
+            type: "array", minItems: 1,
+            items: {
+              type: "object",
+              required: ["itemId", "quantity"],
+              properties: {
+                itemId: { type: "string", description: "PurchaseItem ID returned by the purchase endpoint" },
+                quantity: { type: "integer", minimum: 1, example: 20 },
+              },
+            },
+          },
+        },
       },
       ProductInput: {
         type: "object",
@@ -218,6 +269,79 @@ export const openApiSpec = {
         description: "Administrator or Manager. Categories containing products cannot be deleted.",
         security: [{ bearerAuth: [] }],
         responses: { "200": { description: "Category deleted" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "404": { description: "Category not found" }, "409": { description: "Category still has products or its name conflicts" } },
+      },
+    },
+    "/suppliers": {
+      get: {
+        tags: ["Suppliers"], summary: "List suppliers", security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: { "200": { description: "Paginated suppliers and purchase counts" }, "401": { description: "Missing or invalid token" } },
+      },
+      post: {
+        tags: ["Suppliers"], summary: "Create a supplier",
+        description: "Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/SupplierInput" } } } },
+        responses: { "201": { description: "Supplier created" }, "400": { description: "Invalid supplier data" }, "403": { description: "Insufficient role permissions" } },
+      },
+    },
+    "/suppliers/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: {
+        tags: ["Suppliers"], summary: "Get a supplier", security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Supplier details" }, "404": { description: "Supplier not found" } },
+      },
+      patch: {
+        tags: ["Suppliers"], summary: "Update a supplier",
+        description: "Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, contact: { type: "string", nullable: true }, email: { type: "string", format: "email", nullable: true }, phone: { type: "string", nullable: true }, address: { type: "string", nullable: true }, notes: { type: "string", nullable: true } } } } },
+        responses: { "200": { description: "Supplier updated" }, "400": { description: "Invalid supplier data" }, "404": { description: "Supplier not found" } },
+      },
+      delete: {
+        tags: ["Suppliers"], summary: "Delete a supplier",
+        description: "Administrator or Manager. Suppliers with purchase records cannot be deleted.",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Supplier deleted" }, "404": { description: "Supplier not found" }, "409": { description: "Supplier has purchase records" } },
+      },
+    },
+    "/purchases": {
+      get: {
+        tags: ["Purchases"], summary: "List purchase orders", security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "status", in: "query", schema: { type: "string", enum: ["DRAFT", "PENDING", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: { "200": { description: "Paginated purchase orders" }, "401": { description: "Missing or invalid token" } },
+      },
+      post: {
+        tags: ["Purchases"], summary: "Create a purchase order",
+        description: "Creates a pending purchase order. Stock is not changed until items are received. Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PurchaseInput" } } } },
+        responses: { "201": { description: "Purchase order created" }, "400": { description: "Invalid supplier or product data" }, "403": { description: "Insufficient role permissions" } },
+      },
+    },
+    "/purchases/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: {
+        tags: ["Purchases"], summary: "Get a purchase order", security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Purchase order details, supplier, creator and line items" }, "404": { description: "Purchase not found" } },
+      },
+    },
+    "/purchases/{id}/receive": {
+      post: {
+        tags: ["Purchases"], summary: "Record received stock",
+        description: "Receive all or part of the remaining quantity. Updates product stock and creates stock movement records atomically. Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ReceivePurchaseInput" } } } },
+        responses: { "200": { description: "Receipt recorded" }, "400": { description: "Invalid receipt or item" }, "404": { description: "Purchase not found" }, "409": { description: "Over-receipt or purchase is closed" } },
       },
     },
     "/products": {
