@@ -46,7 +46,7 @@ Swagger UI is available at `http://localhost:4000/api-docs` during development. 
 3. Paste the token into the Bearer authentication field and authorize.
 4. Protected endpoints will use that token automatically. Click **Logout** in the Authorize dialog when finished.
 
-The documentation describes the currently implemented Health, Authentication, and Products endpoints. Swagger UI is disabled in production by default.
+The documentation covers Health, Authentication, Products, Categories, Suppliers, and Purchases. Swagger UI is disabled in production by default.
 
 ## Authentication
 
@@ -117,6 +117,71 @@ Allowed role values: `ADMINISTRATOR`, `MANAGER`, `CASHIER`, `INVENTORY_STAFF`.
 - Archive products: Administrator, Manager.
 
 Every protected request must include `Authorization: Bearer YOUR_ACCESS_TOKEN`.
+
+## Suppliers and purchases
+
+All endpoints below require a valid Bearer token.
+
+### Suppliers
+
+- `GET /suppliers` — list suppliers; supports `search`, `page`, and `limit`.
+- `GET /suppliers/:id` — supplier details and purchase count.
+- `POST /suppliers` — create a supplier (Administrator, Manager, Inventory staff).
+- `PATCH /suppliers/:id` — update supplier details (same roles).
+- `DELETE /suppliers/:id` — delete a supplier only if it has no purchase records (Administrator, Manager).
+
+Example supplier:
+
+```json
+{
+  "name": "Kigali Wholesale Ltd",
+  "contact": "Jean Claude",
+  "email": "orders@example.com",
+  "phone": "+250788000000",
+  "address": "Kigali, Rwanda",
+  "notes": "Main dry goods supplier"
+}
+```
+
+### Purchase orders
+
+- `GET /purchases` — list purchase orders; supports `status`, `page`, and `limit`.
+- `GET /purchases/:id` — get a purchase order with its supplier and items.
+- `POST /purchases` — create a purchase order (Administrator, Manager, Inventory staff).
+- `POST /purchases/:id/receive` — record all or part of a delivery.
+
+Creating an order does **not** change stock. Stock is increased only when a delivery is recorded. Each received quantity is also written to `StockMovement`. Partial deliveries are supported, and the API prevents receiving more than the ordered quantity.
+
+Example purchase order body:
+
+```json
+{
+  "supplierId": "SUPPLIER_ID",
+  "notes": "December stock replenishment",
+  "items": [
+    {
+      "productId": "PRODUCT_ID",
+      "quantity": 50,
+      "unitCost": 1800
+    }
+  ]
+}
+```
+
+Use the returned `items[].id` as `itemId` when recording a delivery:
+
+```json
+{
+  "items": [
+    {
+      "itemId": "PURCHASE_ITEM_ID",
+      "quantity": 20
+    }
+  ]
+}
+```
+
+The purchase status becomes `PARTIALLY_RECEIVED` until all ordered quantities arrive, then `RECEIVED`.
 
 ## Scripts
 
