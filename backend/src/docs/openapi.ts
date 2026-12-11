@@ -299,7 +299,24 @@ export const openApiSpec = {
         tags: ["Suppliers"], summary: "Update a supplier",
         description: "Administrator, Manager, or Inventory Staff.",
         security: [{ bearerAuth: [] }],
-        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, contact: { type: "string", nullable: true }, email: { type: "string", format: "email", nullable: true }, phone: { type: "string", nullable: true }, address: { type: "string", nullable: true }, notes: { type: "string", nullable: true } } } } },
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  contact: { type: "string", nullable: true },
+                  email: { type: "string", format: "email", nullable: true },
+                  phone: { type: "string", nullable: true },
+                  address: { type: "string", nullable: true },
+                  notes: { type: "string", nullable: true },
+                },
+              },
+            },
+          },
+        },
         responses: { "200": { description: "Supplier updated" }, "400": { description: "Invalid supplier data" }, "404": { description: "Supplier not found" } },
       },
       delete: {
