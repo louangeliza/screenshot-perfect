@@ -30,23 +30,10 @@ function kigaliDateKey(date = new Date()) {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function expiryInstant(product: Product) {
-  if (!product.expiry) return null;
-  // Date-only values expire at the end of that calendar day in Kigali.
-  const value = /^\d{4}-\d{2}-\d{2}$/.test(product.expiry)
-    ? `${product.expiry}T23:59:59.999+02:00`
-    : product.expiry;
-  const instant = Date.parse(value);
-  return Number.isFinite(instant) ? instant : null;
-}
-
 function daysUntilExpiry(product: Product) {
-  const instant = expiryInstant(product);
-  if (instant === null) return null;
-  const expiryDate = new Date(instant);
-  const expiryKey = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(expiryDate);
+  if (!product.expiry) return null;
+  // Expiry is date-only: ignore any time included in the API timestamp.
+  const expiryKey = product.expiry.slice(0, 10);
   const expiryDay = Date.parse(`${expiryKey}T00:00:00Z`);
   const todayDay = Date.parse(`${kigaliDateKey()}T00:00:00Z`);
   if (!Number.isFinite(expiryDay) || !Number.isFinite(todayDay)) return null;
@@ -54,16 +41,13 @@ function daysUntilExpiry(product: Product) {
 }
 
 function isExpired(product: Product) {
-  const instant = expiryInstant(product);
-  return product.stock > 0 && instant !== null && instant < Date.now();
+  return product.stock > 0 && (daysUntilExpiry(product) ?? 0) < 0;
 }
 
 function isNearExpiry(product: Product, days: number) {
   if (product.stock <= 0) return false;
-  const instant = expiryInstant(product);
-  if (instant === null || instant < Date.now()) return false;
   const remaining = daysUntilExpiry(product);
-  return remaining !== null && remaining <= days;
+  return remaining !== null && remaining >= 0 && remaining <= days;
 }
 
 function isLowStock(product: Product) {
