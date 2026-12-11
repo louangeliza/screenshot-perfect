@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
 import { healthRouter } from "./routes/health.routes";
+import { productsRouter } from "./routes/products.routes";
 
 export const app = express();
 
@@ -16,6 +17,7 @@ app.get("/", (_req, res) => {
 });
 
 app.use(`${env.API_PREFIX}/health`, healthRouter);
+app.use(`${env.API_PREFIX}/products`, productsRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
