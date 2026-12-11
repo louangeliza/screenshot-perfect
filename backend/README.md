@@ -219,6 +219,37 @@ Example full refund:
 
 Refunds are full-sale only. The API prevents a second refund, records the reason in stock-movement notes, and returns the sold quantities to inventory transactionally.
 
+## Dashboard & analytics
+
+### Store overview
+
+`GET /api/v1/dashboard/overview`
+
+Requires a valid Bearer token. Optional query parameters:
+
+- `from` — start date in `YYYY-MM-DD` format. Defaults to today's date in Africa/Kigali.
+- `to` — end date in `YYYY-MM-DD` format. Defaults to the start date.
+- Date ranges are inclusive and limited to 366 days.
+
+Example:
+
+```http
+GET /api/v1/dashboard/overview?from=2026-12-01&to=2026-12-11
+```
+
+The response includes:
+
+- Revenue, completed transaction count, units sold, estimated gross profit, and refunds.
+- Percentage comparisons against the immediately preceding date range of equal duration. A comparison is `null` when the previous period has no baseline.
+- Daily sales trend and payment-method breakdown.
+- Top five products by units sold.
+- Active product count, stock units, inventory value at cost, low-stock/out-of-stock counts, expiry alerts, and up to ten matching products.
+- Five most recent sales in the selected period.
+
+Fully refunded sales are excluded from revenue, transaction, unit, profit, payment, trend, and top-product metrics. Refund totals are reported separately. Inventory expiry alerts use a 30-day window from the server's current time.
+
+Gross profit is an estimate based on sale line-item cost snapshots: subtotal minus discount and sold-item cost. It excludes operating expenses and other overhead.
+
 ## Scripts
 
 - `npm run dev` — development server
