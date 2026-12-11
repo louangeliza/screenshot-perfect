@@ -46,7 +46,7 @@ Swagger UI is available at `http://localhost:4000/api-docs` during development. 
 3. Paste the token into the Bearer authentication field and authorize.
 4. Protected endpoints will use that token automatically. Click **Logout** in the Authorize dialog when finished.
 
-The documentation covers Health, Authentication, Products, Categories, Suppliers, and Purchases. Swagger UI is disabled in production by default.
+The documentation covers Health, Authentication, Products, Categories, Suppliers, Purchases, and Sales. Swagger UI is disabled in production by default.
 
 ## Authentication
 
@@ -182,6 +182,42 @@ Use the returned `items[].id` as `itemId` when recording a delivery:
 ```
 
 The purchase status becomes `PARTIALLY_RECEIVED` until all ordered quantities arrive, then `RECEIVED`.
+
+## Sales and checkout
+
+All endpoints require a valid Bearer token unless noted otherwise.
+
+- `GET /sales` — paginated sales history; supports `page`, `limit`, `payment`, `cashierId`, `from`, `to`, and receipt-ID `search`.
+- `GET /sales/:id` — retrieve a sale and its receipt details.
+- `POST /sales` — complete checkout (Administrator, Manager, Cashier).
+- `POST /sales/:id/refund` — full refund (Administrator, Manager).
+
+Example checkout:
+
+```json
+{
+  "items": [
+    { "productId": "PRODUCT_ID", "quantity": 2 }
+  ],
+  "discount": 0,
+  "payment": "CASH",
+  "tendered": 5000
+}
+```
+
+Payment values are `CASH`, `MOBILE_MONEY`, and `CARD`. For cash, `tendered` must cover the total. For mobile money and card, the API records the selected method and assumes the payment has already been confirmed; it does not connect to a payment gateway.
+
+The API calculates prices, subtotal, tax, and total from database product prices and store tax settings. It does not trust prices or costs sent by the client. Checkout deducts stock and creates sale and stock-movement records in one database transaction. It rejects archived products, insufficient stock, and discounts greater than the subtotal.
+
+Example full refund:
+
+```json
+{
+  "reason": "Customer returned the items"
+}
+```
+
+Refunds are full-sale only. The API prevents a second refund, records the reason in stock-movement notes, and returns the sold quantities to inventory transactionally.
 
 ## Scripts
 
