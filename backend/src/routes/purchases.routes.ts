@@ -171,7 +171,7 @@ purchasesRouter.post("/:id/receive", requireRoles(Role.ADMINISTRATOR, Role.MANAG
       return { purchase: updatedPurchase };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    if ("error" in result) {
+    if ("error" in result && result.error) {
       const errors = {
         NOT_FOUND: { status: 404, message: "Purchase not found" },
         CLOSED: { status: 409, message: "This purchase can no longer receive stock" },
