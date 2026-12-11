@@ -12,6 +12,7 @@ export const openApiSpec = {
     { name: "Health", description: "API and database status" },
     { name: "Authentication", description: "Login, account setup, and staff management" },
     { name: "Products", description: "Product and inventory catalog" },
+    { name: "Categories", description: "Product category management" },
   ],
   components: {
     securitySchemes: {
@@ -78,6 +79,11 @@ export const openApiSpec = {
             },
           },
         },
+      },
+      CategoryInput: {
+        type: "object",
+        required: ["name"],
+        properties: { name: { type: "string", minLength: 1, maxLength: 100, example: "Grains & Rice" } },
       },
       ProductInput: {
         type: "object",
@@ -160,6 +166,46 @@ export const openApiSpec = {
           "403": { description: "Administrator role required" },
           "409": { description: "Email already exists" },
         },
+      },
+    },
+    "/categories": {
+      get: {
+        tags: ["Categories"],
+        summary: "List categories",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Categories with product counts" }, "401": { description: "Missing or invalid token" } },
+      },
+      post: {
+        tags: ["Categories"],
+        summary: "Create a category",
+        description: "Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CategoryInput" } } } },
+        responses: { "201": { description: "Category created" }, "400": { description: "Invalid category data" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "409": { description: "Category name already exists" } },
+      },
+    },
+    "/categories/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: {
+        tags: ["Categories"],
+        summary: "Get a category",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Category details and product count" }, "401": { description: "Missing or invalid token" }, "404": { description: "Category not found" } },
+      },
+      patch: {
+        tags: ["Categories"],
+        summary: "Update a category",
+        description: "Administrator, Manager, or Inventory Staff. Send a category name.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string", minLength: 1, maxLength: 100, example: "Rice & Grains" } } } } },
+        responses: { "200": { description: "Category updated" }, "400": { description: "Invalid category data" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "404": { description: "Category not found" }, "409": { description: "Category name already exists" } },
+      },
+      delete: {
+        tags: ["Categories"],
+        summary: "Delete a category",
+        description: "Administrator or Manager. Categories containing products cannot be deleted.",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Category deleted" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "404": { description: "Category not found" }, "409": { description: "Category still has products or its name conflicts" } },
       },
     },
     "/products": {
