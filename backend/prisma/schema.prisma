@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMINISTRATOR
+  MANAGER
+  CASHIER
+  INVENTORY_STAFF
+}
+
+enum PaymentMethod {
+  CASH
+  MOBILE_MONEY
+  CARD
+}
+
+enum MovementType {
+  PURCHASE_RECEIVED
+  SALE
+  RETURN
+  ADJUSTMENT
+  DAMAGED_STOCK
+  EXPIRED_STOCK
+}
+
+enum PurchaseStatus {
+  DRAFT
+  PENDING
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model User {
+  id           String          @id @default(cuid())
+  name         String
+  email        String          @unique
+  passwordHash String
+  role         Role            @default(CASHIER)
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  sales        Sale[]
+  movements   StockMovement[]
+  purchases   Purchase[]      @relation("PurchaseCreatedBy")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id          String          @id @default(cuid())
+  name        String
+  sku         String          @unique
+  barcode     String?         @unique
+  description String?
+  cost        Decimal         @db.Decimal(12, 2)
+  price       Decimal         @db.Decimal(12, 2)
+  stock       Int             @default(0)
+  minimum     Int             @default(0)
+  unit        String          @default("piece")
+  expiry      DateTime?
+  archived    Boolean         @default(false)
+  image       String?
+  categoryId  String?
+  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  saleItems   SaleItem[]
+  purchaseItems PurchaseItem[]
+  movements   StockMovement[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([name])
+  @@index([categoryId])
+  @@index([archived])
+}
+
+model Supplier {
+  id        String     @id @default(cuid())
+  name      String
+  contact   String?
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  purchases Purchase[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Purchase {
+  id          String         @id @default(cuid())
+  reference   String         @unique
+  supplierId  String
+  supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  status      PurchaseStatus @default(DRAFT)
+  total       Decimal        @default(0) @db.Decimal(12, 2)
+  notes       String?
+  createdById String
+  createdBy   User           @relation("PurchaseCreatedBy", fields: [createdById], references: [id])
+  items       PurchaseItem[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  receivedAt  DateTime?
+}
+
+model PurchaseItem {
+  id             String   @id @default(cuid())
+  purchaseId     String
+  purchase       Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  quantity       Int
+  receivedQty    Int      @default(0)
+  unitCost       Decimal  @db.Decimal(12, 2)
+}
+
+model Sale {
+  id        String        @id @default(cuid())
+  date      DateTime      @default(now())
+  cashierId String
+  cashier   User          @relation(fields: [cashierId], references: [id])
+  subtotal  Decimal       @db.Decimal(12, 2)
+  discount  Decimal       @default(0) @db.Decimal(12, 2)
+  tax       Decimal       @default(0) @db.Decimal(12, 2)
+  total     Decimal       @db.Decimal(12, 2)
+  payment   PaymentMethod
+  tendered  Decimal       @default(0) @db.Decimal(12, 2)
+  refunded  Decimal       @default(0) @db.Decimal(12, 2)
+  items     SaleItem[]
+  createdAt DateTime      @default(now())
+
+  @@index([date])
+  @@index([cashierId])
+}
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  sale      Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  name      String
+  quantity  Int
+  price     Decimal @db.Decimal(12, 2)
+  cost      Decimal @db.Decimal(12, 2)
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  product   Product      @relation(fields: [productId], references: [id])
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      MovementType
+  quantity  Int
+  note      String?
+  createdAt DateTime     @default(now())
+
+  @@index([productId, createdAt])
+}
+
+model StoreSettings {
+  id          String   @id @default("store")
+  name        String   @default("My Supermarket")
+  address     String?
+  phone       String?
+  email       String?
+  currency    String   @default("RWF")
+  taxRate     Decimal  @default(0) @db.Decimal(5, 2)
+  receiptNote String?
+  updatedAt   DateTime @updatedAt
+}
