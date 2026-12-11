@@ -102,7 +102,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
           where: { id: item.productId, archived: false, stock: { gte: item.quantity } },
           data: { stock: { decrement: item.quantity } },
         });
-        if (updated.count !== 1) return { error: "INSUFFICIENT_STOCK" as const, product: byId.get(item.productId)!.name };
+        if (updated.count !== 1) throw new Error(`SALE_INSUFFICIENT_STOCK:${byId.get(item.productId)!.name}`);
       }
       const sale = await tx.sale.create({
         data: {
@@ -138,7 +138,13 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
       return;
     }
     res.status(201).json({ success: true, data: result.sale, message: "Sale completed" });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("SALE_INSUFFICIENT_STOCK:")) {
+      res.status(409).json({ success: false, message: `Insufficient stock for ${error.message.slice("SALE_INSUFFICIENT_STOCK:".length)}` });
+      return;
+    }
+    next(error);
+  }
 });
 
 salesRouter.post("/:id/refund", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), async (req, res, next) => {
