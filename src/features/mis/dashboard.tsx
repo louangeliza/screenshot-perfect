@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from './store';
 import { DataTable, Money, PageHeading, ProductArt, Select, Status, downloadCsv } from './shared';
-import { getDashboardOverview, type DashboardOverview, type DashboardSale } from '@/services/api-client';
+import { getDashboardOverview, type DashboardOverview } from '@/services/api-client';
 
 function kigaliDate() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -32,7 +32,7 @@ function SalesChart({ overview }: { overview: DashboardOverview }) {
 }
 
 export function Dashboard() {
-  const { data } = useStore();
+  const { data, user } = useStore();
   const [period, setPeriod] = useState('Today');
   const [date, setDate] = useState(kigaliDate());
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -64,7 +64,7 @@ export function Dashboard() {
   const inventory = overview?.inventory;
 
   return <>
-    <PageHeading title="Overview" description={`Welcome back, ${useStore().user?.name ?? 'there'}. Here’s how your store is doing.`}>
+    <PageHeading title="Overview" description={`Welcome back, ${user?.name ?? 'there'}. Here’s how your store is doing.`}>
       <div className="date-controls"><CalendarDays size={14}/><Input type="date" aria-label="Dashboard date" value={date} onChange={e=>{setDate(e.target.value);setPeriod('Today');}}/></div>
       <Button variant="outline" disabled={!overview} onClick={()=>overview&&downloadCsv('supermarket-dashboard',[{period:from,revenue:overview.metrics.revenue,transactions:overview.metrics.transactions,productsSold:overview.metrics.units,grossProfit:overview.metrics.profit,refunds:overview.metrics.refunds}])}><ArrowDownToLine/> Export report</Button>
     </PageHeading>
