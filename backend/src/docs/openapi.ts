@@ -1,0 +1,237 @@
+import { env } from "../config/env";
+
+export const openApiSpec = {
+  openapi: "3.0.3",
+  info: {
+    title: "Supermarket MIS API",
+    version: "1.0.0",
+    description: "API documentation and interactive testing for the Supermarket Management Information System.",
+  },
+  servers: [{ url: env.API_PREFIX, description: "Local API server" }],
+  tags: [
+    { name: "Health", description: "API and database status" },
+    { name: "Authentication", description: "Login, account setup, and staff management" },
+    { name: "Products", description: "Product and inventory catalog" },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+    },
+    schemas: {
+      ApiError: {
+        type: "object",
+        properties: {
+          success: { type: "boolean", example: false },
+          message: { type: "string", example: "Invalid email or password" },
+        },
+      },
+      UserInput: {
+        type: "object",
+        required: ["name", "email", "password"],
+        properties: {
+          name: { type: "string", minLength: 2, maxLength: 100, example: "Store Administrator" },
+          email: { type: "string", format: "email", example: "admin@example.com" },
+          password: { type: "string", minLength: 12, maxLength: 128, example: "Use-A-Strong-Password-Here" },
+        },
+      },
+      StaffInput: {
+        allOf: [
+          { $ref: "#/components/schemas/UserInput" },
+          {
+            type: "object",
+            required: ["role"],
+            properties: {
+              role: { type: "string", enum: ["ADMINISTRATOR", "MANAGER", "CASHIER", "INVENTORY_STAFF"] },
+            },
+          },
+        ],
+      },
+      LoginInput: {
+        type: "object",
+        required: ["email", "password"],
+        properties: {
+          email: { type: "string", format: "email", example: "admin@example.com" },
+          password: { type: "string", example: "Your administrator password" },
+        },
+      },
+      PublicUser: {
+        type: "object",
+        properties: {
+          id: { type: "string", example: "cmxj2n0o700009kslejuydulo" },
+          name: { type: "string", example: "Store Administrator" },
+          email: { type: "string", format: "email", example: "admin@example.com" },
+          role: { type: "string", enum: ["ADMINISTRATOR", "MANAGER", "CASHIER", "INVENTORY_STAFF"] },
+          active: { type: "boolean", example: true },
+          createdAt: { type: "string", format: "date-time" },
+        },
+      },
+      AuthResponse: {
+        type: "object",
+        properties: {
+          success: { type: "boolean", example: true },
+          message: { type: "string", example: "Login successful" },
+          data: {
+            type: "object",
+            properties: {
+              user: { $ref: "#/components/schemas/PublicUser" },
+              token: { type: "string", description: "JWT access token. Use it with the Authorize button." },
+            },
+          },
+        },
+      },
+      ProductInput: {
+        type: "object",
+        required: ["name", "sku", "cost", "price"],
+        properties: {
+          name: { type: "string", example: "Long-grain rice 1kg" },
+          sku: { type: "string", example: "RICE-001" },
+          barcode: { type: "string", nullable: true, example: "6001234567890" },
+          description: { type: "string", nullable: true },
+          cost: { type: "number", minimum: 0, example: 1800 },
+          price: { type: "number", minimum: 0, example: 2200 },
+          stock: { type: "integer", minimum: 0, default: 0, example: 40 },
+          minimum: { type: "integer", minimum: 0, default: 0, example: 5 },
+          unit: { type: "string", default: "piece", example: "bag" },
+          expiry: { type: "string", format: "date-time", nullable: true },
+          categoryId: { type: "string", nullable: true },
+          image: { type: "string", nullable: true },
+        },
+      },
+    },
+  },
+  paths: {
+    "/health": {
+      get: {
+        tags: ["Health"],
+        summary: "Check API and database health",
+        responses: {
+          "200": { description: "API and database are available" },
+          "503": { description: "Database connection failed", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
+        },
+      },
+    },
+    "/auth/bootstrap": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Create the first administrator",
+        description: "Only works while the database has no users. This endpoint is permanently closed after the first account is created.",
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/UserInput" } } } },
+        responses: {
+          "201": { description: "Administrator created", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+          "400": { description: "Invalid administrator details" },
+          "403": { description: "Initial setup has already been completed" },
+        },
+      },
+    },
+    "/auth/login": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Log in",
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/LoginInput" } } } },
+        responses: {
+          "200": { description: "Login successful; copy data.token into Authorize", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+          "400": { description: "Invalid request" },
+          "401": { description: "Invalid credentials or inactive account" },
+        },
+      },
+    },
+    "/auth/me": {
+      get: {
+        tags: ["Authentication"],
+        summary: "Get the currently authenticated user",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Current user details" },
+          "401": { description: "Missing or invalid token" },
+        },
+      },
+    },
+    "/auth/users": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Create a staff account",
+        description: "Administrator only.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/StaffInput" } } } },
+        responses: {
+          "201": { description: "Staff account created" },
+          "400": { description: "Invalid staff details" },
+          "401": { description: "Missing or invalid token" },
+          "403": { description: "Administrator role required" },
+          "409": { description: "Email already exists" },
+        },
+      },
+    },
+    "/products": {
+      get: {
+        tags: ["Products"],
+        summary: "List products",
+        description: "Available to any authenticated user.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "categoryId", in: "query", schema: { type: "string" } },
+          { name: "lowStock", in: "query", schema: { type: "boolean" } },
+        ],
+        responses: {
+          "200": { description: "Paginated product list" },
+          "401": { description: "Missing or invalid token" },
+        },
+      },
+      post: {
+        tags: ["Products"],
+        summary: "Create a product",
+        description: "Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ProductInput" } } } },
+        responses: {
+          "201": { description: "Product created" },
+          "400": { description: "Invalid product data" },
+          "401": { description: "Missing or invalid token" },
+          "403": { description: "Insufficient role permissions" },
+        },
+      },
+    },
+    "/products/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: {
+        tags: ["Products"],
+        summary: "Get a product",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Product details" },
+          "401": { description: "Missing or invalid token" },
+          "404": { description: "Product not found" },
+        },
+      },
+      patch: {
+        tags: ["Products"],
+        summary: "Update a product",
+        description: "Administrator, Manager, or Inventory Staff.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/ProductInput" }], description: "Send only the fields to update." } } } },
+        responses: {
+          "200": { description: "Product updated" },
+          "400": { description: "Invalid product data" },
+          "401": { description: "Missing or invalid token" },
+          "403": { description: "Insufficient role permissions" },
+          "404": { description: "Product not found" },
+        },
+      },
+      delete: {
+        tags: ["Products"],
+        summary: "Archive a product",
+        description: "Administrator or Manager. This is a soft archive, not a permanent delete.",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Product archived" },
+          "401": { description: "Missing or invalid token" },
+          "403": { description: "Insufficient role permissions" },
+          "404": { description: "Product not found" },
+        },
+      },
+    },
+  },
+} as const;
