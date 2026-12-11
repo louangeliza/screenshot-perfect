@@ -14,7 +14,7 @@ interface ApiProduct {
   description: string | null;
   cost: string | number;
   price: string | number;
-  stock?: number;
+  stock: number;
   minimum: number;
   unit: string;
   expiry: string | null;
@@ -31,7 +31,7 @@ export interface ProductInput {
   description: string | null;
   cost: number;
   price: number;
-  stock: number;
+  stock?: number;
   minimum: number;
   unit: string;
   expiry: string | null;
