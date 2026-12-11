@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000/api/v1";
+const API_BASE_URL = import.meta.env['VITE_API_URL'] ?? "http://localhost:4000/api/v1";
 const TOKEN_KEY = "supermarket_mis_token";
 
 export interface ApiEnvelope<T> {
