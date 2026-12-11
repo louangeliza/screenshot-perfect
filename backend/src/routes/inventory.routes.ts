@@ -10,7 +10,7 @@ inventoryRouter.use(requireAuth);
 const movementInput = z.object({
   productId: z.string().min(1),
   type: z.enum(["ADJUSTMENT", "DAMAGED_STOCK", "EXPIRED_STOCK"]),
-  quantity: z.coerce.number().int().nonzero(),
+  quantity: z.coerce.number().int().refine((value) => value !== 0, "Quantity cannot be zero"),
   note: z.string().trim().min(1).max(500),
 }).superRefine((value, ctx) => {
   if (value.type !== "ADJUSTMENT" && value.quantity > 0) {
