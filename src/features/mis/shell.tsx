@@ -1,16 +1,87 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
-import { LayoutDashboard, ShoppingCart, Package, Boxes, ReceiptText, Truck, UsersRound, Users, ChartNoAxesCombined, Settings, Bell, Search, ChevronDown, PanelLeftClose, PanelLeftOpen, Sprout, CircleHelp, X, ArrowUpRight } from 'lucide-react';
+import { useState, type ReactNode, type FormEvent } from 'react';
+import { LayoutDashboard, ShoppingCart, Package, Boxes, ReceiptText, Truck, UsersRound, Users, ChartNoAxesCombined, Settings, Bell, Search, ChevronDown, PanelLeftClose, PanelLeftOpen, Sprout, CircleHelp, ArrowUpRight, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Modal, SearchInput, Status } from './shared';
 import { useStore } from './store';
 import { lowStock, nearExpiry, navigationForRole } from '@/services/mis-service';
-import { roles, type Role } from '@/services/types';
-const navigation=[{title:'Dashboard',path:'/',icon:LayoutDashboard},{title:'Point of Sale',path:'/pos',icon:ShoppingCart},{title:'Products',path:'/products',icon:Package},{title:'Inventory',path:'/inventory',icon:Boxes},{title:'Sales',path:'/sales',icon:ReceiptText},{title:'Purchases',path:'/purchases',icon:Truck},{title:'Suppliers',path:'/suppliers',icon:UsersRound},{title:'Employees',path:'/employees',icon:Users},{title:'Reports',path:'/reports',icon:ChartNoAxesCombined},{title:'Settings',path:'/settings',icon:Settings}] as const;
-export function WorkspaceShell({children}:{children:ReactNode}){const {data,role,setRole}=useStore();const path=useRouterState({select:s=>s.location.pathname});const [collapsed,setCollapsed]=useState(false);const [mobile,setMobile]=useState(false);const [panel,setPanel]=useState('');const [query,setQuery]=useState('');const active=navigation.find(n=>n.path===path);const alerts=data.products.filter(p=>lowStock(p)||nearExpiry(p,data.settings.expiryDays));return <div className={`workspace ${collapsed?'sidebar-collapsed':''}`}>
- {mobile&&<div className="sidebar-backdrop" onClick={()=>setMobile(false)}/>}
- <aside className={`workspace-sidebar ${mobile?'mobile-open':''}`}><Link to="/" className="brand"><span className="brand-mark"><Sprout size={25}/></span><span>{data.settings.name}<small>SUPERMARKET MIS</small></span></Link><div className="store-location"><span className="location-icon"><ShoppingCart size={18}/></span><div><strong>Kigali · Main store</strong><small>Store #001</small></div><ChevronDown size={14}/></div><span className="nav-label">WORKSPACE</span><nav>{navigation.filter(n=>navigationForRole(role).includes(n.title)).map((n,i)=><Button key={n.path} variant="ghost" asChild className={`nav-item ${path===n.path?'nav-active':''} ${i===8?'nav-break':''}`} title={n.title}><Link to={n.path} onClick={()=>setMobile(false)}><n.icon size={18}/><span>{n.title}</span>{n.title==='Inventory'&&<small>{data.products.filter(lowStock).length}</small>}</Link></Button>)}</nav><div className="sidebar-bottom"><Button variant="ghost" onClick={()=>setPanel('help')}><CircleHelp size={18}/><span>Help & support</span><ArrowUpRight size={14}/></Button><div className="sidebar-user"><span className="avatar">JC</span><div><strong>Jean Claude</strong><small>{role}</small></div><Button variant="ghost" size="icon" title="Profile menu" onClick={()=>setPanel('profile')}><ChevronDown/></Button></div></div></aside>
- <div className="workspace-main"><header className="workspace-header"><div className="header-left"><Button variant="ghost" size="icon" title={collapsed?'Expand navigation':'Collapse navigation'} onClick={()=>{if(window.innerWidth<900)setMobile(!mobile);else setCollapsed(!collapsed);}}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</Button><span className="header-divider"/><strong>{active?.title??'Dashboard'}</strong></div><div className="header-right"><Button variant="ghost" className="global-search" onClick={()=>setPanel('search')}><Search/><span>Search anything…</span><kbd>⌘ K</kbd></Button><Button variant="ghost" size="icon" className="notification-button" title="Notifications" onClick={()=>setPanel('notifications')}><Bell/><span/></Button><span className="header-divider"/><Button variant="ghost" className="profile-button" onClick={()=>setPanel('profile')}><span className="avatar small">JC</span><span>Jean Claude</span><ChevronDown size={14}/></Button></div></header><main className="page-content">{children}</main><footer className="workspace-footer"><span>© 2026 {data.settings.name}. All rights reserved.</span><span><i/> All systems operational <span className="footer-version">v1.0.0</span></span></footer></div>
- <Modal title={panel==='search'?'Search windmart':panel==='notifications'?'Notifications':panel==='profile'?'Your workspace':'Help & support'} open={Boolean(panel)} onClose={()=>setPanel('')}>
- {panel==='search'?<><SearchInput value={query} onChange={setQuery} placeholder="Search products, SKU or barcode…"/><div className="search-results">{data.products.filter(p=>!p.archived&&`${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(query.toLowerCase())).slice(0,8).map(p=><Button key={p.id} variant="ghost" asChild><Link to="/products" onClick={()=>setPanel('')}><Package/><span>{p.name}<small>{p.sku}</small></span><ArrowUpRight/></Link></Button>)}</div></>:panel==='notifications'?<div className="notification-list">{alerts.map(p=><Link key={p.id} to="/inventory" onClick={()=>setPanel('')}><span className="alert-icon"><Package size={18}/></span><div><strong>{p.name}</strong><p>{lowStock(p)?`${p.stock} in stock · minimum ${p.minimum}`:`Expires ${p.expiry}`}</p></div><Status tone="warning">Attention</Status></Link>)}</div>:panel==='profile'?<><div className="profile-summary"><span className="avatar">JC</span><div><strong>Jean Claude</strong><p>jean@windmart.rw</p></div></div><label className="field"><span>Preview role</span><select className="select-control" value={role} onChange={e=>setRole(e.target.value as Role)}>{roles.map(r=><option key={r}>{r}</option>)}</select></label><p className="muted-note">Sample workspace · no live account connected</p></>:<div className="help-content"><p>For store assistance, contact your manager.</p><strong>{data.settings.phone}</strong><p>{data.settings.address}</p><Button variant="outline" asChild><a href={`mailto:manager@windmart.rw`}>Email store manager <ArrowUpRight/></a></Button></div>}
- </Modal></div>;}
+
+const navigation = [
+  { title: 'Dashboard', path: '/', icon: LayoutDashboard },
+  { title: 'Point of Sale', path: '/pos', icon: ShoppingCart },
+  { title: 'Products', path: '/products', icon: Package },
+  { title: 'Inventory', path: '/inventory', icon: Boxes },
+  { title: 'Sales', path: '/sales', icon: ReceiptText },
+  { title: 'Purchases', path: '/purchases', icon: Truck },
+  { title: 'Suppliers', path: '/suppliers', icon: UsersRound },
+  { title: 'Employees', path: '/employees', icon: Users },
+  { title: 'Reports', path: '/reports', icon: ChartNoAxesCombined },
+  { title: 'Settings', path: '/settings', icon: Settings },
+] as const;
+
+export function WorkspaceShell({ children }: { children: ReactNode }) {
+  const { data, role, user, authLoading, signIn, signOut } = useStore();
+  const path = useRouterState({ select: s => s.location.pathname });
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [panel, setPanel] = useState('');
+  const [query, setQuery] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const active = navigation.find(n => n.path === path);
+  const alerts = data.products.filter(p => lowStock(p) || nearExpiry(p, data.settings.expiryDays));
+
+  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoginBusy(true);
+    setLoginError('');
+    try {
+      await signIn(email, password);
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Unable to sign in.');
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  if (authLoading) return <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">Checking your session…</div>;
+
+  if (!user) return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <form onSubmit={submitLogin} className="w-full max-w-sm space-y-5 rounded-xl border bg-card p-7 shadow-sm">
+        <div className="flex items-center gap-3"><span className="brand-mark"><Sprout size={25}/></span><div><h1 className="text-xl font-semibold">{data.settings.name}</h1><p className="text-sm text-muted-foreground">Supermarket Management System</p></div></div>
+        <div><h2 className="text-lg font-semibold">Sign in</h2><p className="text-sm text-muted-foreground">Use your store account to continue.</p></div>
+        <label className="field"><span>Email address</span><Input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@store.com"/></label>
+        <label className="field"><span>Password</span><Input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>
+        {loginError && <p className="text-sm text-destructive" role="alert">{loginError}</p>}
+        <Button className="w-full" type="submit" disabled={loginBusy}>{loginBusy?'Signing in…':'Sign in'}</Button>
+        <p className="text-xs text-muted-foreground">Connects to your local MIS backend at localhost:4000.</p>
+      </form>
+    </div>
+  );
+
+  return <div className={`workspace ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    {mobile && <div className="sidebar-backdrop" onClick={()=>setMobile(false)}/>}
+    <aside className={`workspace-sidebar ${mobile ? 'mobile-open' : ''}`}>
+      <Link to="/" className="brand"><span className="brand-mark"><Sprout size={25}/></span><span>{data.settings.name}<small>SUPERMARKET MIS</small></span></Link>
+      <div className="store-location"><span className="location-icon"><ShoppingCart size={18}/></span><div><strong>Store workspace</strong><small>Connected account</small></div><ChevronDown size={14}/></div>
+      <span className="nav-label">WORKSPACE</span>
+      <nav>{navigation.filter(n=>navigationForRole(role).includes(n.title)).map((n,i)=><Button key={n.path} variant="ghost" asChild className={`nav-item ${path===n.path?'nav-active':''} ${i===8?'nav-break':''}`} title={n.title}><Link to={n.path} onClick={()=>setMobile(false)}><n.icon size={18}/><span>{n.title}</span>{n.title==='Inventory'&&<small>{alerts.filter(p=>lowStock(p)).length}</small>}</Link></Button>)}</nav>
+      <div className="sidebar-bottom">
+        <Button variant="ghost" onClick={()=>setPanel('help')}><CircleHelp size={18}/><span>Help & support</span><ArrowUpRight size={14}/></Button>
+        <div className="sidebar-user"><span className="avatar">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><div><strong>{user.name}</strong><small>{role}</small></div><Button variant="ghost" size="icon" title="Sign out" onClick={signOut}><LogOut/></Button></div>
+      </div>
+    </aside>
+    <div className="workspace-main">
+      <header className="workspace-header"><div className="header-left"><Button variant="ghost" size="icon" title={collapsed?'Expand navigation':'Collapse navigation'} onClick={()=>{if(window.innerWidth<900)setMobile(!mobile);else setCollapsed(!collapsed);}}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</Button><span className="header-divider"/><strong>{active?.title??'Dashboard'}</strong></div><div className="header-right"><Button variant="ghost" className="global-search" onClick={()=>setPanel('search')}><Search/><span>Search anything…</span><kbd>⌘ K</kbd></Button><Button variant="ghost" size="icon" className="notification-button" title="Notifications" onClick={()=>setPanel('notifications')}><Bell/><span/></Button><span className="header-divider"/><Button variant="ghost" className="profile-button" onClick={()=>setPanel('profile')}><span className="avatar small">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><span>{user.name}</span><ChevronDown size={14}/></Button></div></header>
+      <main className="page-content">{children}</main>
+      <footer className="workspace-footer"><span>© {new Date().getFullYear()} {data.settings.name}. All rights reserved.</span><span><i/> API connected <span className="footer-version">v1.0.0</span></span></footer>
+    </div>
+    <Modal title={panel==='search'?'Search store':panel==='notifications'?'Notifications':panel==='profile'?'Your account':'Help & support'} open={Boolean(panel)} onClose={()=>setPanel('')}>
+      {panel==='search'?<><SearchInput value={query} onChange={setQuery} placeholder="Search products, SKU or barcode…"/><div className="search-results">{data.products.filter(p=>!p.archived&&`${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(query.toLowerCase())).slice(0,8).map(p=><Button key={p.id} variant="ghost" asChild><Link to="/products" onClick={()=>setPanel('')}><Package/><span>{p.name}<small>{p.sku}</small></span><ArrowUpRight/></Link></Button>)}</div></>:panel==='notifications'?<div className="notification-list">{alerts.map(p=><Link key={p.id} to="/inventory" onClick={()=>setPanel('')}><span className="alert-icon"><Package size={18}/></span><div><strong>{p.name}</strong><p>{lowStock(p)?`${p.stock} in stock · minimum ${p.minimum}`:`Expires ${p.expiry}`}</p></div><Status tone="warning">Attention</Status></Link>)}</div>:panel==='profile'?<><div className="profile-summary"><span className="avatar">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><div><strong>{user.name}</strong><p>{user.email}</p></div></div><p className="muted-note">Signed in with your store account.</p><Button variant="outline" onClick={()=>{setPanel('');signOut();}}><LogOut/> Sign out</Button></>:<div className="help-content"><p>For store assistance, contact your manager.</p><strong>{data.settings.phone}</strong><p>{data.settings.address}</p></div>}
+    </Modal>
+  </div>;
+}
