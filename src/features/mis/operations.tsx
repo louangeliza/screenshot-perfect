@@ -1,16 +1,243 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Eye, Truck, Download, PackageCheck, Trash2, UserCheck, UserX } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from './store';
 import { DataTable, Field, Modal, Money, PageHeading, SearchInput, Select, Status, downloadCsv } from './shared';
-import { roles, type Employee, type Purchase, type PurchaseStatus, type Supplier } from '@/services/types';
-import { DEMO_TODAY } from '@/services/mock-data';
-const poTotal=(p:Purchase)=>p.items.reduce((s,i)=>s+i.quantity*i.cost,0);
-const tone=(s:PurchaseStatus)=>s==='Received'?'success':s==='Cancelled'?'danger':s==='Draft'?'neutral':'warning';
-export function Purchases(){const {data,service,run}=useStore();const [query,setQuery]=useState('');const [status,setStatus]=useState('All statuses');const [editing,setEditing]=useState<Purchase|null>(null);const [receiving,setReceiving]=useState<Purchase|null>(null);const [qty,setQty]=useState<Record<string,number>>({});const supplier=(id:string)=>data.suppliers.find(s=>s.id===id)?.name??'Unknown';const rows=data.purchases.filter(p=>`${p.id} ${supplier(p.supplierId)}`.toLowerCase().includes(query.toLowerCase())&&(status==='All statuses'||p.status===status));const firstProduct=data.products.find(p=>!p.archived);const blank=():Purchase=>({id:`PO-${String(242+data.purchases.length).padStart(5,'0')}`,date:DEMO_TODAY,supplierId:data.suppliers[0]?.id??'',status:'Draft',items:firstProduct?[{productId:firstProduct.id,quantity:10,cost:firstProduct.cost,received:0}]:[]});
- return <><PageHeading title="Purchases" description="Order stock and receive deliveries."><Button variant="outline" onClick={()=>downloadCsv('windmart-purchases',rows.map(p=>({order:p.id,date:p.date,supplier:supplier(p.supplierId),status:p.status,total:poTotal(p)})))}><Download/>Export</Button><Button onClick={()=>setEditing(blank())}><Plus/>New purchase order</Button></PageHeading><section className="section-surface"><div className="table-toolbar"><SearchInput value={query} onChange={setQuery} placeholder="Search order or supplier…"/><Select label="Purchase status" value={status} onChange={setStatus} options={['All statuses','Draft','Pending','Partially received','Received','Cancelled']}/></div><DataTable rows={rows} columns={[{key:'id',label:'Order',value:p=>p.id,render:p=><span className="receipt-id">{p.id}</span>},{key:'date',label:'Date',value:p=>p.date},{key:'supplier',label:'Supplier',value:p=>supplier(p.supplierId)},{key:'items',label:'Items',value:p=>p.items.length},{key:'received',label:'Received',value:p=>p.items.reduce((s,i)=>s+i.received,0),render:p=>`${p.items.reduce((s,i)=>s+i.received,0)} / ${p.items.reduce((s,i)=>s+i.quantity,0)}`},{key:'total',label:'Total',value:poTotal,render:p=><Money value={poTotal(p)}/>},{key:'status',label:'Status',value:p=>p.status,render:p=><Status tone={tone(p.status)}>{p.status}</Status>},{key:'actions',label:'',value:p=>p.id,render:p=><div className="row-actions">{(p.status==='Draft'||p.status==='Pending')&&<Button variant="ghost" size="icon" title={`Edit ${p.id}`} onClick={()=>setEditing(p)}><Pencil/></Button>}{(p.status==='Pending'||p.status==='Partially received')&&<Button variant="ghost" size="icon" title={`Receive ${p.id}`} onClick={()=>{setQty({});setReceiving(p);}}><PackageCheck/></Button>}</div>}]}/></section>
- <Modal title={editing&&data.purchases.some(p=>p.id===editing.id)?`Edit ${editing.id}`:'New purchase order'} open={Boolean(editing)} onClose={()=>setEditing(null)}>{editing&&<form onSubmit={e=>{e.preventDefault();if(run(()=>{service.savePurchase(editing);return true;},'Purchase order saved'))setEditing(null);}}><div className="form-grid"><Field label="Supplier"><Select label="Supplier" value={editing.supplierId} onChange={v=>setEditing({...editing,supplierId:v})} options={data.suppliers.map(s=>({value:s.id,label:s.name}))}/></Field><Field label="Status"><Select label="Order status" value={editing.status} onChange={v=>setEditing({...editing,status:v as PurchaseStatus})} options={['Draft','Pending','Cancelled']}/></Field></div><div className="purchase-lines"><div className="purchase-line purchase-line-header"><span>Product</span><span>Qty</span><span>Unit cost</span><span/></div>{editing.items.map((it,i)=><div className="purchase-line" key={i}><Select label="Order product" value={it.productId} onChange={v=>setEditing({...editing,items:editing.items.map((x,j)=>j===i?{...x,productId:v,cost:data.products.find(p=>p.id===v)?.cost??x.cost}:x)})} options={data.products.filter(p=>!p.archived).map(p=>({value:p.id,label:p.name}))}/><Input type="number" min="1" step="1" aria-label="Order quantity" value={it.quantity} onChange={e=>setEditing({...editing,items:editing.items.map((x,j)=>j===i?{...x,quantity:Number(e.target.value)}:x)})}/><Input type="number" min="0" aria-label="Unit cost" value={it.cost} onChange={e=>setEditing({...editing,items:editing.items.map((x,j)=>j===i?{...x,cost:Number(e.target.value)}:x)})}/><Button variant="ghost" size="icon" type="button" title="Remove line" onClick={()=>setEditing({...editing,items:editing.items.filter((_,j)=>j!==i)})}><Trash2/></Button></div>)}<Button variant="outline" type="button" disabled={!firstProduct} onClick={()=>firstProduct&&setEditing({...editing,items:[...editing.items,{productId:firstProduct.id,quantity:1,cost:firstProduct.cost,received:0}]})}><Plus/>Add product</Button></div><div className="change-row"><span>Order total</span><strong><Money value={poTotal(editing)}/></strong></div><div className="form-actions"><Button variant="outline" type="button" onClick={()=>setEditing(null)}>Cancel</Button><Button type="submit">Save order</Button></div></form>}</Modal>
- <Modal title={`Receive ${receiving?.id??''}`} description="Enter quantities delivered today." open={Boolean(receiving)} onClose={()=>setReceiving(null)}>{receiving&&<form onSubmit={e=>{e.preventDefault();if(run(()=>{service.receivePurchase(receiving.id,qty);return true;},'Stock received'))setReceiving(null);}}>{receiving.items.map(i=>{const left=i.quantity-i.received;return <div className="receive-line" key={i.productId}><div><strong>{data.products.find(p=>p.id===i.productId)?.name}</strong><small>{left} remaining of {i.quantity}</small></div><Input type="number" min="0" max={left} step="1" aria-label="Quantity received" value={qty[i.productId]??0} onChange={e=>setQty({...qty,[i.productId]:Number(e.target.value)})}/></div>;})}<div className="form-actions"><Button variant="outline" type="button" onClick={()=>setReceiving(null)}>Cancel</Button><Button type="submit"><Truck/>Receive stock</Button></div></form>}</Modal></>;}
-export function Suppliers(){const {data,service,run}=useStore();const [query,setQuery]=useState('');const [editing,setEditing]=useState<Supplier|null>(null);const [viewing,setViewing]=useState<Supplier|null>(null);const rows=data.suppliers.filter(s=>`${s.name} ${s.contact} ${s.email}`.toLowerCase().includes(query.toLowerCase()));const f=(k:keyof Supplier,l:string,type='text')=>editing&&<Field label={l}><Input type={type} required={k!=='notes'} value={editing[k]} onChange={e=>setEditing({...editing,[k]:e.target.value})}/></Field>;return <><PageHeading title="Suppliers" description="The partners who keep your shelves stocked."><Button onClick={()=>setEditing({id:'',name:'',contact:'',phone:'',email:'',address:'',notes:''})}><Plus/>Add supplier</Button></PageHeading><section className="section-surface"><div className="table-toolbar"><SearchInput value={query} onChange={setQuery} placeholder="Search suppliers…"/></div><DataTable rows={rows} onRow={setViewing} columns={[{key:'name',label:'Supplier',value:s=>s.name,render:s=><strong>{s.name}</strong>},{key:'contact',label:'Contact person',value:s=>s.contact},{key:'phone',label:'Phone',value:s=>s.phone},{key:'email',label:'Email',value:s=>s.email},{key:'orders',label:'Orders',value:s=>data.purchases.filter(p=>p.supplierId===s.id).length},{key:'a',label:'',value:s=>s.id,render:s=><div className="row-actions"><Button variant="ghost" size="icon" title={`View ${s.name}`} onClick={e=>{e.stopPropagation();setViewing(s);}}><Eye/></Button><Button variant="ghost" size="icon" title={`Edit ${s.name}`} onClick={e=>{e.stopPropagation();setEditing(s);}}><Pencil/></Button></div>}]}/></section><Modal title={editing?.id?'Edit supplier':'Add supplier'} open={Boolean(editing)} onClose={()=>setEditing(null)}>{editing&&<form onSubmit={e=>{e.preventDefault();run(()=>service.saveSupplier({...editing,id:editing.id||`S-${Date.now()}`}),'Supplier saved');setEditing(null);}}><div className="form-grid">{f('name','Supplier name')}{f('contact','Contact person')}{f('phone','Phone number','tel')}{f('email','Email','email')}<div className="form-full">{f('address','Address')}</div><div className="form-full"><Field label="Notes"><textarea value={editing.notes} onChange={e=>setEditing({...editing,notes:e.target.value})}/></Field></div></div><div className="form-actions"><Button variant="outline" type="button" onClick={()=>setEditing(null)}>Cancel</Button><Button type="submit">Save supplier</Button></div></form>}</Modal><Modal title={viewing?.name??''} open={Boolean(viewing)} onClose={()=>setViewing(null)}>{viewing&&<><dl className="detail-list">{[['Contact',viewing.contact],['Phone',viewing.phone],['Email',viewing.email],['Address',viewing.address]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><p className="muted-note">{viewing.notes}</p><h3>Purchase history</h3>{data.purchases.filter(p=>p.supplierId===viewing.id).map(p=><div className="receive-line" key={p.id}><div><strong>{p.id}</strong><small>{p.date}</small></div><Status tone={tone(p.status)}>{p.status}</Status><Money value={poTotal(p)}/></div>)}</>}</Modal></>;}
+import { roles, type Employee, type PurchaseStatus, type Supplier } from '@/services/types';
+import { getProducts, type ProductRecord } from '@/services/product-api';
+import { createPurchase, getPurchases, receivePurchase, type PurchaseRecord } from '@/services/purchase-api';
+import { createSupplier, getSuppliers, updateSupplier, type SupplierRecord } from '@/services/supplier-api';
+
+const purchaseStatus = (status: PurchaseRecord['status']): PurchaseStatus => ({
+  DRAFT: 'Draft', PENDING: 'Pending', PARTIALLY_RECEIVED: 'Partially received',
+  RECEIVED: 'Received', CANCELLED: 'Cancelled',
+})[status] as PurchaseStatus;
+const statusTone = (status: PurchaseStatus) => status === 'Received' ? 'success' : status === 'Cancelled' ? 'danger' : status === 'Draft' ? 'neutral' : 'warning';
+const money = (value: string | number) => Number(value);
+const toSupplier = (s: SupplierRecord): Supplier => ({
+  id: s.id, name: s.name, contact: s.contact ?? '', phone: s.phone ?? '',
+  email: s.email ?? '', address: s.address ?? '', notes: s.notes ?? '',
+});
+const purchaseTotal = (p: PurchaseRecord) => money(p.total);
+
+export function Purchases() {
+  const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('All statuses');
+  const [supplierId, setSupplierId] = useState('');
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<Array<{ productId: string; quantity: number; unitCost: number }>>([]);
+  const [creating, setCreating] = useState(false);
+  const [receiving, setReceiving] = useState<PurchaseRecord | null>(null);
+  const [received, setReceived] = useState<Record<string, number>>({});
+  const [saving, setSaving] = useState(false);
+
+  async function refresh() {
+    const [purchaseRows, supplierRows, productRows] = await Promise.all([getPurchases(), getSuppliers(), getProducts(false)]);
+    setPurchases(purchaseRows);
+    setSuppliers(supplierRows);
+    setProducts(productRows);
+  }
+  useEffect(() => {
+    let active = true;
+    Promise.all([getPurchases(), getSuppliers(), getProducts(false)])
+      .then(([purchaseRows, supplierRows, productRows]) => {
+        if (!active) return;
+        setPurchases(purchaseRows); setSuppliers(supplierRows); setProducts(productRows);
+      })
+      .catch(error => { if (active) toast.error(error instanceof Error ? error.message : 'Could not load purchases.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const supplierName = (id: string) => suppliers.find(s => s.id === id)?.name ?? 'Unknown supplier';
+  const rows = useMemo(() => purchases.filter(p =>
+    `${p.reference} ${p.supplier.name}`.toLowerCase().includes(query.toLowerCase()) &&
+    (status === 'All statuses' || purchaseStatus(p.status) === status)
+  ), [purchases, query, status]);
+
+  function openCreate() {
+    setSupplierId(suppliers[0]?.id ?? '');
+    setNotes('');
+    setLines(products.length ? [{ productId: products[0].id, quantity: 1, unitCost: products[0].cost }] : []);
+    setCreating(true);
+  }
+  function updateLine(index: number, patch: Partial<(typeof lines)[number]>) {
+    setLines(current => current.map((line, i) => i === index ? { ...line, ...patch } : line));
+  }
+  async function submitCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supplierId || !lines.length || saving) return;
+    setSaving(true);
+    try {
+      await createPurchase({ supplierId, notes: notes.trim() || null, items: lines });
+      await refresh();
+      setCreating(false);
+      toast.success('Purchase order created.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not create purchase order.');
+    } finally { setSaving(false); }
+  }
+  async function submitReceive(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!receiving || saving) return;
+    const items = receiving.items
+      .filter(item => (received[item.id] ?? 0) > 0)
+      .map(item => ({ itemId: item.id, quantity: received[item.id] }));
+    if (!items.length) { toast.error('Enter at least one received quantity.'); return; }
+    setSaving(true);
+    try {
+      await receivePurchase(receiving.id, items);
+      await refresh();
+      setReceiving(null); setReceived({});
+      toast.success('Delivery received and inventory updated.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not receive this delivery.');
+    } finally { setSaving(false); }
+  }
+
+  return <>
+    <PageHeading title="Purchases" description="Order stock and receive deliveries.">
+      <Button variant="outline" onClick={() => downloadCsv('windmart-purchases', rows.map(p => ({
+        order: p.reference, date: p.createdAt, supplier: p.supplier.name,
+        status: purchaseStatus(p.status), total: purchaseTotal(p),
+      })))}><Download />Export</Button>
+      <Button onClick={openCreate} disabled={!suppliers.length || !products.length}><Plus />New purchase order</Button>
+    </PageHeading>
+    <section className="section-surface">
+      <div className="table-toolbar">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search order or supplier…" />
+        <Select label="Purchase status" value={status} onChange={setStatus} options={['All statuses','Draft','Pending','Partially received','Received','Cancelled']} />
+      </div>
+      {loading ? <p className="p-6 text-sm text-muted-foreground">Loading purchases…</p> : <DataTable rows={rows} columns={[
+        { key: 'reference', label: 'Order', value: p => p.reference, render: p => <span className="receipt-id">{p.reference}</span> },
+        { key: 'date', label: 'Date', value: p => p.createdAt, render: p => new Date(p.createdAt).toLocaleDateString('en-GB') },
+        { key: 'supplier', label: 'Supplier', value: p => p.supplier.name },
+        { key: 'items', label: 'Items', value: p => p.items.length },
+        { key: 'received', label: 'Received', value: p => p.items.reduce((sum, item) => sum + item.receivedQty, 0), render: p => `${p.items.reduce((sum, item) => sum + item.receivedQty, 0)} / ${p.items.reduce((sum, item) => sum + item.quantity, 0)}` },
+        { key: 'total', label: 'Total', value: purchaseTotal, render: p => <Money value={purchaseTotal(p)} /> },
+        { key: 'status', label: 'Status', value: p => purchaseStatus(p.status), render: p => <Status tone={statusTone(purchaseStatus(p.status))}>{purchaseStatus(p.status)}</Status> },
+        { key: 'actions', label: '', value: p => p.id, render: p => (p.status === 'PENDING' || p.status === 'PARTIALLY_RECEIVED') ? <Button variant="ghost" size="icon" title={`Receive ${p.reference}`} onClick={() => { setReceived({}); setReceiving(p); }}><PackageCheck /></Button> : null },
+      ]} />}
+    </section>
+    <Modal title="New purchase order" open={creating} onClose={() => !saving && setCreating(false)}>
+      <form onSubmit={submitCreate}>
+        <Field label="Supplier"><Select label="Supplier" value={supplierId} onChange={setSupplierId} options={suppliers.map(s => ({ value: s.id, label: s.name }))} /></Field>
+        <Field label="Notes"><Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional order notes" /></Field>
+        <div className="purchase-lines">
+          <div className="purchase-line purchase-line-header"><span>Product</span><span>Qty</span><span>Unit cost</span><span /></div>
+          {lines.map((line, index) => <div className="purchase-line" key={index}>
+            <Select label="Order product" value={line.productId} onChange={value => updateLine(index, { productId: value, unitCost: products.find(p => p.id === value)?.cost ?? 0 })} options={products.map(p => ({ value: p.id, label: p.name }))} />
+            <Input type="number" min="1" step="1" required aria-label="Order quantity" value={line.quantity} onChange={e => updateLine(index, { quantity: Number(e.target.value) })} />
+            <Input type="number" min="0" step="any" required aria-label="Unit cost" value={line.unitCost} onChange={e => updateLine(index, { unitCost: Number(e.target.value) })} />
+            <Button type="button" variant="ghost" size="icon" title="Remove line" disabled={lines.length === 1} onClick={() => setLines(current => current.filter((_, i) => i !== index))}><Trash2 /></Button>
+          </div>)}
+          <Button type="button" variant="outline" onClick={() => products[0] && setLines(current => [...current, { productId: products[0].id, quantity: 1, unitCost: products[0].cost }])} disabled={!products.length}><Plus />Add product</Button>
+        </div>
+        <div className="change-row"><span>Order total</span><strong><Money value={lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0)} /></strong></div>
+        <div className="form-actions"><Button type="button" variant="outline" disabled={saving} onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" disabled={saving || !supplierId || !lines.length}>{saving ? 'Saving…' : 'Create order'}</Button></div>
+      </form>
+    </Modal>
+    <Modal title={`Receive ${receiving?.reference ?? ''}`} description="Enter quantities delivered today." open={Boolean(receiving)} onClose={() => !saving && setReceiving(null)}>
+      {receiving && <form onSubmit={submitReceive}>
+        {receiving.items.map(item => {
+          const remaining = item.quantity - item.receivedQty;
+          return <div className="receive-line" key={item.id}>
+            <div><strong>{item.product.name}</strong><small>{remaining} remaining of {item.quantity}</small></div>
+            <Input type="number" min="0" max={remaining} step="1" aria-label={`Quantity received for ${item.product.name}`} value={received[item.id] ?? 0} onChange={e => setReceived(current => ({ ...current, [item.id]: Math.min(remaining, Math.max(0, Number(e.target.value))) }))} />
+          </div>;
+        })}
+        <div className="form-actions"><Button type="button" variant="outline" disabled={saving} onClick={() => setReceiving(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Receiving…' : <><Truck />Receive stock</>}</Button></div>
+      </form>}
+    </Modal>
+  </>;
+}
+
+export function Suppliers() {
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<Supplier | null>(null);
+  const [viewing, setViewing] = useState<SupplierRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function refresh() {
+    const [supplierRows, purchaseRows] = await Promise.all([getSuppliers(), getPurchases()]);
+    setSuppliers(supplierRows); setPurchases(purchaseRows);
+  }
+  useEffect(() => {
+    let active = true;
+    Promise.all([getSuppliers(), getPurchases()])
+      .then(([supplierRows, purchaseRows]) => { if (active) { setSuppliers(supplierRows); setPurchases(purchaseRows); } })
+      .catch(error => { if (active) toast.error(error instanceof Error ? error.message : 'Could not load suppliers.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const rows = suppliers.filter(s => `${s.name} ${s.contact ?? ''} ${s.email ?? ''} ${s.phone ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  const field = (key: keyof Supplier, label: string, type = 'text') => editing && <Field label={label}><Input type={type} required={key === 'name' || key === 'email' && Boolean(editing.email)} value={editing[key]} onChange={e => setEditing(current => current ? { ...current, [key]: e.target.value } : current)} /></Field>;
+
+  async function submitSupplier(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing || saving) return;
+    setSaving(true);
+    try {
+      const input = {
+        name: editing.name.trim(), contact: editing.contact.trim() || null,
+        phone: editing.phone.trim() || null, email: editing.email.trim() || null,
+        address: editing.address.trim() || null, notes: editing.notes.trim() || null,
+      };
+      if (editing.id) await updateSupplier(editing.id, input);
+      else await createSupplier(input);
+      await refresh();
+      setEditing(null);
+      toast.success(editing.id ? 'Supplier updated.' : 'Supplier created.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save supplier.');
+    } finally { setSaving(false); }
+  }
+
+  return <>
+    <PageHeading title="Suppliers" description="The partners who keep your shelves stocked.">
+      <Button onClick={() => setEditing({ id: '', name: '', contact: '', phone: '', email: '', address: '', notes: '' })}><Plus />Add supplier</Button>
+    </PageHeading>
+    <section className="section-surface">
+      <div className="table-toolbar"><SearchInput value={query} onChange={setQuery} placeholder="Search suppliers…" /></div>
+      {loading ? <p className="p-6 text-sm text-muted-foreground">Loading suppliers…</p> : <DataTable rows={rows} onRow={setViewing} columns={[
+        { key: 'name', label: 'Supplier', value: s => s.name, render: s => <strong>{s.name}</strong> },
+        { key: 'contact', label: 'Contact person', value: s => s.contact ?? '—' },
+        { key: 'phone', label: 'Phone', value: s => s.phone ?? '—' },
+        { key: 'email', label: 'Email', value: s => s.email ?? '—' },
+        { key: 'orders', label: 'Orders', value: s => s._count?.purchases ?? purchases.filter(p => p.supplierId === s.id).length },
+        { key: 'actions', label: '', value: s => s.id, render: s => <div className="row-actions">
+          <Button variant="ghost" size="icon" title={`View ${s.name}`} onClick={e => { e.stopPropagation(); setViewing(s); }}><Eye /></Button>
+          <Button variant="ghost" size="icon" title={`Edit ${s.name}`} onClick={e => { e.stopPropagation(); setEditing(toSupplier(s)); }}><Pencil /></Button>
+        </div> },
+      ]} />}
+    </section>
+    <Modal title={editing?.id ? 'Edit supplier' : 'Add supplier'} open={Boolean(editing)} onClose={() => !saving && setEditing(null)}>
+      {editing && <form onSubmit={submitSupplier}><div className="form-grid">
+        {field('name', 'Supplier name')}{field('contact', 'Contact person')}{field('phone', 'Phone number', 'tel')}{field('email', 'Email', 'email')}
+        <div className="form-full">{field('address', 'Address')}</div>
+        <div className="form-full"><Field label="Notes"><Input value={editing.notes} onChange={e => setEditing(current => current ? { ...current, notes: e.target.value } : current)} /></Field></div>
+      </div><div className="form-actions"><Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save supplier'}</Button></div></form>}
+    </Modal>
+    <Modal title={viewing?.name ?? ''} open={Boolean(viewing)} onClose={() => setViewing(null)}>
+      {viewing && <><dl className="detail-list">
+        {([['Contact', viewing.contact], ['Phone', viewing.phone], ['Email', viewing.email], ['Address', viewing.address]] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
+      </dl><p className="muted-note">{viewing.notes}</p><h3>Purchase history</h3>
+        {purchases.filter(p => p.supplierId === viewing.id).map(p => <div className="receive-line" key={p.id}>
+          <div><strong>{p.reference}</strong><small>{new Date(p.createdAt).toLocaleDateString('en-GB')}</small></div>
+          <Status tone={statusTone(purchaseStatus(p.status))}>{purchaseStatus(p.status)}</Status><Money value={purchaseTotal(p)} />
+        </div>)}
+      </>}
+    </Modal>
+  </>;
+}
+
 export function Employees(){const {data,service,run}=useStore();const [query,setQuery]=useState('');const [role,setRole]=useState('All roles');const [editing,setEditing]=useState<Employee|null>(null);const rows=data.employees.filter(e=>`${e.name} ${e.email}`.toLowerCase().includes(query.toLowerCase())&&(role==='All roles'||e.role===role));return <><PageHeading title="Employees" description="Your team and what each person can access."><Button onClick={()=>setEditing({id:'',name:'',email:'',phone:'',role:'Cashier',active:true})}><Plus/>Add employee</Button></PageHeading><section className="section-surface"><div className="table-toolbar"><SearchInput value={query} onChange={setQuery} placeholder="Search employees…"/><Select label="Role filter" value={role} onChange={setRole} options={['All roles',...roles]}/></div><DataTable rows={rows} columns={[{key:'name',label:'Name',value:e=>e.name,render:e=><div className="product-cell"><span className="avatar small">{e.name.split(' ').map(x=>x[0]).join('')}</span><strong>{e.name}</strong></div>},{key:'email',label:'Email',value:e=>e.email},{key:'phone',label:'Phone',value:e=>e.phone},{key:'role',label:'Role',value:e=>e.role},{key:'status',label:'Status',value:e=>String(e.active),render:e=><Status tone={e.active?'success':'neutral'}>{e.active?'Active':'Inactive'}</Status>},{key:'a',label:'',value:e=>e.id,render:e=><div className="row-actions"><Button variant="ghost" size="icon" title={`Edit ${e.name}`} onClick={()=>setEditing(e)}><Pencil/></Button><Button variant="ghost" size="icon" title={e.active?`Deactivate ${e.name}`:`Activate ${e.name}`} onClick={()=>run(()=>service.saveEmployee({...e,active:!e.active}),e.active?'Employee deactivated':'Employee activated')}>{e.active?<UserX/>:<UserCheck/>}</Button></div>}]}/></section><Modal title={editing?.id?'Edit employee':'Add employee'} open={Boolean(editing)} onClose={()=>setEditing(null)}>{editing&&<form onSubmit={e=>{e.preventDefault();run(()=>service.saveEmployee({...editing,id:editing.id||`E-${Date.now()}`}),'Employee saved');setEditing(null);}}><div className="form-grid"><Field label="Full name"><Input required value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})}/></Field><Field label="Email"><Input type="email" required value={editing.email} onChange={e=>setEditing({...editing,email:e.target.value})}/></Field><Field label="Phone"><Input type="tel" required value={editing.phone} onChange={e=>setEditing({...editing,phone:e.target.value})}/></Field><Field label="Role"><Select label="Employee role" value={editing.role} onChange={v=>setEditing({...editing,role:v as Employee['role']})} options={roles}/></Field></div><label className="checkbox-field"><input type="checkbox" checked={editing.active} onChange={e=>setEditing({...editing,active:e.target.checked})}/>Account active</label><div className="form-actions"><Button variant="outline" type="button" onClick={()=>setEditing(null)}>Cancel</Button><Button type="submit">Save employee</Button></div></form>}</Modal></>;}
