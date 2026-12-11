@@ -16,6 +16,7 @@ export const openApiSpec = {
     { name: "Suppliers", description: "Supplier contact and account records" },
     { name: "Purchases", description: "Purchase orders and stock receiving" },
     { name: "Sales", description: "Checkout, transaction history, and refunds" },
+    { name: "Dashboard", description: "Store overview, sales analytics, and inventory alerts" },
   ],
   components: {
     securitySchemes: {
@@ -374,6 +375,23 @@ export const openApiSpec = {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ReceivePurchaseInput" } } } },
         responses: { "200": { description: "Receipt recorded" }, "400": { description: "Invalid receipt or item" }, "404": { description: "Purchase not found" }, "409": { description: "Over-receipt or purchase is closed" } },
+      },
+    },
+    "/dashboard/overview": {
+      get: {
+        tags: ["Dashboard"],
+        summary: "Get dashboard overview and analytics",
+        description: "Returns sales metrics, comparison with the previous equivalent date range, daily revenue trend, payment breakdown, top products, inventory alerts, and recent sales. Dates use the Africa/Kigali timezone when supplied as YYYY-MM-DD. Refunded sales are excluded from completed-sale metrics.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "from", in: "query", description: "Start date (YYYY-MM-DD); defaults to today in Kigali", schema: { type: "string", format: "date", example: "2026-12-11" } },
+          { name: "to", in: "query", description: "End date (YYYY-MM-DD); defaults to from", schema: { type: "string", format: "date", example: "2026-12-11" } },
+        ],
+        responses: {
+          "200": { description: "Dashboard metrics and analytics" },
+          "400": { description: "Invalid date range or range longer than 366 days" },
+          "401": { description: "Missing or invalid token" },
+        },
       },
     },
     "/sales": {
