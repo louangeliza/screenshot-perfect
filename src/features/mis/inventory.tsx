@@ -22,11 +22,30 @@ function toProduct(item: ProductRecord): Product {
   };
 }
 
+function kigaliDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function daysUntilExpiry(product: Product) {
+  if (!product.expiry) return null;
+  const expiryDay = Date.parse(`${product.expiry.slice(0, 10)}T00:00:00Z`);
+  const todayDay = Date.parse(`${kigaliDateKey()}T00:00:00Z`);
+  if (!Number.isFinite(expiryDay) || !Number.isFinite(todayDay)) return null;
+  return Math.round((expiryDay - todayDay) / 86400000);
+}
+
+function isExpired(product: Product) {
+  return product.stock > 0 && (daysUntilExpiry(product) ?? 0) < 0;
+}
+
 function isNearExpiry(product: Product, days: number) {
-  if (!product.expiry || product.stock <= 0) return false;
-  const expiry = new Date(`${product.expiry}T23:59:59`).getTime();
-  const now = Date.now();
-  return expiry >= now && expiry <= now + days * 86400000;
+  if (product.stock <= 0) return false;
+  const remaining = daysUntilExpiry(product);
+  return remaining !== null && remaining >= 0 && remaining <= days;
 }
 
 function isLowStock(product: Product) {
@@ -76,6 +95,7 @@ export function Inventory() {
     (filter === 'All stock' ||
       (filter === 'Low stock' && isLowStock(product)) ||
       (filter === 'Nearing expiry' && isNearExpiry(product, data.settings.expiryDays)) ||
+      (filter === 'Expired' && isExpired(product)) ||
       (filter === 'Out of stock' && product.stock === 0))
   ), [activeProducts, query, filter, data.settings.expiryDays]);
 
@@ -88,6 +108,7 @@ export function Inventory() {
   const inventoryValue = activeProducts.reduce((sum, product) => sum + product.cost * product.stock, 0);
   const lowCount = activeProducts.filter(isLowStock).length;
   const expiryCount = activeProducts.filter(product => isNearExpiry(product, data.settings.expiryDays)).length;
+  const expiredCount = activeProducts.filter(isExpired).length;
 
   async function submitMovement(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,7 +138,7 @@ export function Inventory() {
       <Button onClick={() => { setProductId(activeProducts[0]?.id ?? ''); setOpen(true); }} disabled={!activeProducts.length}><Plus />Record movement</Button>
     </PageHeading>
     <div className="metric-grid">
-      {[{ label: 'Stock units', value: stockUnits }, { label: 'Inventory value', value: <Money value={inventoryValue} /> }, { label: 'Low-stock products', value: lowCount }, { label: 'Nearing expiry', value: expiryCount }].map(metric => <div className="metric" key={metric.label}><div className="metric-top">{metric.label}</div><div className="metric-value long-value">{metric.value}</div></div>)}
+      {[{ label: 'Stock units', value: stockUnits }, { label: 'Inventory value', value: <Money value={inventoryValue} /> }, { label: 'Low-stock products', value: lowCount }, { label: 'Nearing expiry', value: expiryCount }, { label: 'Expired products', value: expiredCount }].map(metric => <div className="metric" key={metric.label}><div className="metric-top">{metric.label}</div><div className="metric-value long-value">{metric.value}</div></div>)}
     </div>
     <div className="tabs-strip">
       {['Stock levels', 'Movement history'].map(item => <Button key={item} variant="ghost" className={tab === item ? 'tab-active' : ''} onClick={() => { setTab(item); setQuery(''); }}>{item}</Button>)}
@@ -126,7 +147,7 @@ export function Inventory() {
       <div className="table-toolbar">
         <SearchInput value={query} onChange={setQuery} placeholder="Search inventory…" />
         {tab === 'Stock levels'
-          ? <Select label="Stock status" value={filter} onChange={setFilter} options={['All stock', 'Low stock', 'Nearing expiry', 'Out of stock']} />
+          ? <Select label="Stock status" value={filter} onChange={setFilter} options={['All stock', 'Low stock', 'Nearing expiry', 'Expired', 'Out of stock']} />
           : <Select label="Movement type" value={movementFilter} onChange={setMovementFilter} options={['All movements', ...allMovementTypes]} />}
       </div>
       {loading ? <p className="p-6 text-sm text-muted-foreground">Loading inventory…</p> : tab === 'Stock levels'
@@ -135,7 +156,7 @@ export function Inventory() {
           { key: 'stock', label: 'On hand', value: p => p.stock },
           { key: 'minimum', label: 'Minimum', value: p => p.minimum },
           { key: 'value', label: 'Stock value', value: p => p.cost * p.stock, render: p => <Money value={p.cost * p.stock} /> },
-          { key: 'expiry', label: 'Expiry date', value: p => p.expiry || '—', render: p => <span>{p.expiry || '—'}{isNearExpiry(p, data.settings.expiryDays) && <span className="subtext negative-text">Expiring soon</span>}</span> },
+          { key: 'expiry', label: 'Expiry date', value: p => p.expiry || '—', render: p => <span>{p.expiry || '—'}{isExpired(p) ? <span className="subtext negative-text">Expired</span> : isNearExpiry(p, data.settings.expiryDays) ? <span className="subtext negative-text">Expiring soon</span> : null}</span> },
           { key: 'status', label: 'Stock status', value: p => p.stock, render: p => <Status tone={p.stock === 0 ? 'danger' : isLowStock(p) ? 'warning' : 'success'}>{p.stock === 0 ? 'Out of stock' : isLowStock(p) ? 'Low stock' : 'Healthy'}</Status> },
           { key: 'action', label: '', value: p => p.id, render: p => <Button variant="outline" size="sm" onClick={() => { setProductId(p.id); setOpen(true); }}>Adjust</Button> },
         ]} />
