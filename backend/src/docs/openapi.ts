@@ -15,6 +15,7 @@ export const openApiSpec = {
     { name: "Categories", description: "Product category management" },
     { name: "Suppliers", description: "Supplier contact and account records" },
     { name: "Purchases", description: "Purchase orders and stock receiving" },
+    { name: "Sales", description: "Checkout, transaction history, and refunds" },
   ],
   components: {
     securitySchemes: {
@@ -135,6 +136,20 @@ export const openApiSpec = {
             },
           },
         },
+      },
+      SaleInput: {
+        type: "object",
+        required: ["items", "payment"],
+        properties: {
+          items: { type: "array", minItems: 1, items: { type: "object", required: ["productId", "quantity"], properties: { productId: { type: "string" }, quantity: { type: "integer", minimum: 1, example: 2 } } } },
+          discount: { type: "number", minimum: 0, default: 0, example: 0 },
+          payment: { type: "string", enum: ["CASH", "MOBILE_MONEY", "CARD"] },
+          tendered: { type: "number", minimum: 0, description: "Required for cash payments" },
+        },
+      },
+      RefundInput: {
+        type: "object", required: ["reason"],
+        properties: { reason: { type: "string", minLength: 1, maxLength: 500, example: "Customer returned damaged packaging" } },
       },
       ProductInput: {
         type: "object",
@@ -359,6 +374,45 @@ export const openApiSpec = {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ReceivePurchaseInput" } } } },
         responses: { "200": { description: "Receipt recorded" }, "400": { description: "Invalid receipt or item" }, "404": { description: "Purchase not found" }, "409": { description: "Over-receipt or purchase is closed" } },
+      },
+    },
+    "/sales": {
+      get: {
+        tags: ["Sales"], summary: "List sales", security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+          { name: "payment", in: "query", schema: { type: "string", enum: ["CASH", "MOBILE_MONEY", "CARD"] } },
+          { name: "cashierId", in: "query", schema: { type: "string" } },
+          { name: "from", in: "query", schema: { type: "string", format: "date-time" } },
+          { name: "to", in: "query", schema: { type: "string", format: "date-time" } },
+          { name: "search", in: "query", schema: { type: "string" } },
+        ],
+        responses: { "200": { description: "Paginated sales with cashier and line items" }, "401": { description: "Missing or invalid token" } },
+      },
+      post: {
+        tags: ["Sales"], summary: "Complete a checkout",
+        description: "Administrator, Manager, or Cashier. Prices and costs are read from the database; stock is deducted atomically and a stock movement is recorded. Mobile money and card are recorded as payment methods but are not processed by a payment gateway.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/SaleInput" } } } },
+        responses: { "201": { description: "Sale completed and stock deducted" }, "400": { description: "Invalid sale, discount, or payment amount" }, "401": { description: "Missing or invalid token" }, "403": { description: "Insufficient role permissions" }, "409": { description: "Insufficient stock" } },
+      },
+    },
+    "/sales/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: {
+        tags: ["Sales"], summary: "Get a sale receipt", security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Sale, cashier, totals and line items" }, "404": { description: "Sale not found" } },
+      },
+    },
+    "/sales/{id}/refund": {
+      post: {
+        tags: ["Sales"], summary: "Refund a sale",
+        description: "Administrator or Manager only. Full refund; returns sold quantities to stock and records return movements. The reason is stored in movement notes.",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RefundInput" } } } },
+        responses: { "200": { description: "Sale refunded and stock returned" }, "400": { description: "Refund reason required" }, "403": { description: "Administrator or Manager role required" }, "404": { description: "Sale not found" }, "409": { description: "Sale already refunded" } },
       },
     },
     "/products": {
