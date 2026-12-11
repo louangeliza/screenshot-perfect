@@ -6,6 +6,7 @@ import { env } from "./config/env";
 import { openApiSpec } from "./docs/openapi";
 import { errorHandler } from "./middleware/error.middleware";
 import { authRouter } from "./routes/auth.routes";
+import { categoriesRouter } from "./routes/categories.routes";
 import { healthRouter } from "./routes/health.routes";
 import { productsRouter } from "./routes/products.routes";
 
@@ -39,6 +40,7 @@ if (env.NODE_ENV !== "production") {
 app.use(`${env.API_PREFIX}/health`, healthRouter);
 app.use(`${env.API_PREFIX}/auth`, authRouter);
 app.use(`${env.API_PREFIX}/products`, productsRouter);
+app.use(`${env.API_PREFIX}/categories`, categoriesRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
