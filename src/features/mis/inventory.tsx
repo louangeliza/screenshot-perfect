@@ -17,7 +17,7 @@ function toProduct(item: ProductRecord): Product {
     id: item.id, name: item.name, sku: item.sku, barcode: item.barcode ?? '',
     category: item.category?.name ?? 'Uncategorized', description: item.description ?? '',
     cost: item.cost, price: item.price, stock: item.stock, minimum: item.minimum,
-    unit: item.unit, expiry: item.expiry?.slice(0, 10) ?? '',
+    unit: item.unit, expiry: item.expiry ?? '',
     archived: item.archived, image: item.image ?? 'rice',
   };
 }
@@ -30,22 +30,40 @@ function kigaliDateKey(date = new Date()) {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function daysUntilExpiry(product: Product) {
+function expiryInstant(product: Product) {
   if (!product.expiry) return null;
-  const expiryDay = Date.parse(`${product.expiry.slice(0, 10)}T00:00:00Z`);
+  // Date-only values expire at the end of that calendar day in Kigali.
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(product.expiry)
+    ? `${product.expiry}T23:59:59.999+02:00`
+    : product.expiry;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) ? instant : null;
+}
+
+function daysUntilExpiry(product: Product) {
+  const instant = expiryInstant(product);
+  if (instant === null) return null;
+  const expiryDate = new Date(instant);
+  const expiryKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(expiryDate);
+  const expiryDay = Date.parse(`${expiryKey}T00:00:00Z`);
   const todayDay = Date.parse(`${kigaliDateKey()}T00:00:00Z`);
   if (!Number.isFinite(expiryDay) || !Number.isFinite(todayDay)) return null;
   return Math.round((expiryDay - todayDay) / 86400000);
 }
 
 function isExpired(product: Product) {
-  return product.stock > 0 && (daysUntilExpiry(product) ?? 0) < 0;
+  const instant = expiryInstant(product);
+  return product.stock > 0 && instant !== null && instant < Date.now();
 }
 
 function isNearExpiry(product: Product, days: number) {
   if (product.stock <= 0) return false;
+  const instant = expiryInstant(product);
+  if (instant === null || instant < Date.now()) return false;
   const remaining = daysUntilExpiry(product);
-  return remaining !== null && remaining >= 0 && remaining <= days;
+  return remaining !== null && remaining <= days;
 }
 
 function isLowStock(product: Product) {
