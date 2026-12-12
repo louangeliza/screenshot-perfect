@@ -221,6 +221,39 @@ export const openApiSpec = {
       },
     },
     "/auth/users": {
+      get: {
+        tags: ["Authentication"],
+        summary: "List staff accounts",
+        description: "Administrator only. Returns employee accounts without password hashes.",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Employee accounts" }, "401": { description: "Missing or invalid token" }, "403": { description: "Administrator role required" } },
+      },
+      post: {
+        tags: ["Authentication"],
+        summary: "Create a staff account",
+        description: "Administrator only.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/StaffInput" } } } },
+        responses: {
+          "201": { description: "Staff account created" },
+          "400": { description: "Invalid staff details" },
+          "401": { description: "Missing or invalid token" },
+          "403": { description: "Administrator role required" },
+          "409": { description: "Email already exists" },
+        },
+      },
+    },
+    "/auth/users/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      patch: {
+        tags: ["Authentication"],
+        summary: "Update a staff account",
+        description: "Administrator only. Supports name, email, role, active status and optional password updates. An active administrator account must always remain.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string", minLength: 2, maxLength: 100 }, email: { type: "string", format: "email" }, role: { type: "string", enum: ["ADMINISTRATOR", "MANAGER", "CASHIER", "INVENTORY_STAFF"] }, active: { type: "boolean" }, password: { type: "string", minLength: 12, maxLength: 128 } } } } } },
+        responses: { "200": { description: "Staff account updated" }, "400": { description: "Invalid update or last administrator protection" }, "401": { description: "Missing or invalid token" }, "403": { description: "Administrator role required" }, "404": { description: "Employee not found" }, "409": { description: "Email already exists" } },
+      },
+    },
       post: {
         tags: ["Authentication"],
         summary: "Create a staff account",
