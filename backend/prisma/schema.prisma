@@ -179,5 +179,7 @@ model StoreSettings {
   currency    String   @default("RWF")
   taxRate     Decimal  @default(0) @db.Decimal(5, 2)
   receiptNote String?
+  showTax     Boolean  @default(true)
+  expiryDays  Int      @default(30)
   updatedAt   DateTime @updatedAt
 }
