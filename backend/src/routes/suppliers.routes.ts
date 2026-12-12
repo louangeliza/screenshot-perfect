@@ -79,7 +79,7 @@ suppliersRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Rol
       res.status(404).json({ success: false, message: "Supplier not found" });
       return;
     }
-    const supplier = await prisma.supplier.update({ where: { id: req.params.id }, data: parsed.data });
+    const supplier = await prisma.supplier.update({ where: { id: req.params.id, storeId: req.storeId! }, data: parsed.data });
     res.json({ success: true, data: supplier });
   } catch (error) { next(error); }
 });
@@ -87,7 +87,7 @@ suppliersRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Rol
 suppliersRouter.delete("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), async (req, res, next) => {
   try {
     const supplier = await prisma.supplier.findUnique({
-      where: { id: req.params.id },
+      where: { id: req.params.id, storeId: req.storeId! },
       include: { _count: { select: { purchases: true } } },
     });
     if (!supplier) {
@@ -102,7 +102,7 @@ suppliersRouter.delete("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), a
       });
       return;
     }
-    await prisma.supplier.delete({ where: { id: req.params.id } });
+    await prisma.supplier.delete({ where: { id: req.params.id, storeId: req.storeId! } });
     res.json({ success: true, message: "Supplier deleted" });
   } catch (error) { next(error); }
 });
