@@ -55,6 +55,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const current = await loginWithPassword(email, password);
     setUser(current);
     setRole(frontendRole(current.role));
+    try {
+      const settings = await getStoreSettings();
+      setData(previous => ({ ...previous, settings }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load store settings.");
+    }
   }
 
   function updateSettings(settings: Settings) {
