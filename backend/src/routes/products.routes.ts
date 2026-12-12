@@ -2,11 +2,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { Role } from "@prisma/client";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 
 export const productsRouter = Router();
 
-productsRouter.use(requireAuth);
+productsRouter.use(requireAuth, requireStore);
 
 const productInput = z.object({
   name: z.string().trim().min(1),
@@ -33,6 +33,7 @@ productsRouter.get("/", async (req, res, next) => {
     const categoryId = req.query.categoryId ? String(req.query.categoryId) : undefined;
     const archived = req.query.archived === "true";
     const where = {
+      storeId: req.storeId!,
       archived,
       ...(categoryId ? { categoryId } : {}),
       ...(search ? {
@@ -74,7 +75,7 @@ productsRouter.get("/", async (req, res, next) => {
 productsRouter.get("/:id", async (req, res, next) => {
   try {
     const product = await prisma.product.findFirst({
-      where: { id: req.params.id, archived: false },
+      where: { id: req.params.id, storeId: req.storeId!, archived: false },
       include: { category: true },
     });
     if (!product) {
@@ -94,7 +95,7 @@ productsRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INV
       res.status(400).json({ success: false, message: "Invalid product data", errors: parsed.error.flatten() });
       return;
     }
-    const product = await prisma.product.create({ data: parsed.data, include: { category: true } });
+    const product = await prisma.product.create({ data: { ...parsed.data, storeId: req.storeId! }, include: { category: true } });
     res.status(201).json({ success: true, data: product });
   } catch (error) {
     next(error);
@@ -109,14 +110,14 @@ productsRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role
       return;
     }
     const existing = await prisma.product.findFirst({
-      where: { id: req.params.id, archived: false },
+      where: { id: req.params.id, storeId: req.storeId!, archived: false },
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Product not found" });
       return;
     }
     const product = await prisma.product.update({
-      where: { id: req.params.id }, data: parsed.data, include: { category: true },
+      where: { id: req.params.id, storeId: req.storeId! }, data: parsed.data, include: { category: true },
     });
     res.json({ success: true, data: product });
   } catch (error) {
@@ -134,7 +135,7 @@ productsRouter.delete("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), as
       return;
     }
     const product = await prisma.product.update({
-      where: { id: req.params.id }, data: { archived: true },
+      where: { id: req.params.id, storeId: req.storeId! }, data: { archived: true },
     });
     res.json({ success: true, data: product, message: "Product archived" });
   } catch (error) {
