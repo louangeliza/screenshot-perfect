@@ -80,7 +80,7 @@ dashboardRouter.get("/overview", async (req, res, next) => {
         select: { id: true, name: true, sku: true, stock: true, minimum: true, cost: true, price: true, expiry: true, unit: true },
       }),
       prisma.sale.findMany({ where: currentWhere, include: saleInclude, orderBy: { date: "desc" }, take: 5 }),
-      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true } }),
+      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true, expiryDays: true } }),
     ]);
 
     const metrics = summarizeSales(currentSales);
@@ -129,7 +129,7 @@ dashboardRouter.get("/overview", async (req, res, next) => {
     }
 
     const now = new Date();
-    const expiryLimit = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expiryLimit = new Date(now.getTime() + (settings?.expiryDays ?? 30) * 24 * 60 * 60 * 1000);
     const activeProducts = products;
     const lowStock = activeProducts.filter((product) => product.stock <= product.minimum);
     const outOfStock = activeProducts.filter((product) => product.stock === 0);
