@@ -36,6 +36,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
+    if (!getAuthToken()) return;
     getStoreSettings().then(settings => setData(current => ({ ...current, settings }))).catch(error => toast.error(error instanceof Error ? error.message : "Could not load store settings."));
   }, []);
 
