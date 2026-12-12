@@ -13,10 +13,22 @@ const reports = ['Daily sales', 'Weekly sales', 'Monthly sales', 'Product perfor
 function kigaliDate() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
-function daysAgo(days: number) {
-  const date = new Date(`${kigaliDate()}T12:00:00+02:00`);
-  date.setDate(date.getDate() - days);
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+function shiftDate(dateValue: string, days: number) {
+  const date = new Date(`${dateValue}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function getReportRange(name: string) {
+  const today = kigaliDate();
+  if (name === 'Daily sales') return { from: today, to: today };
+  if (name === 'Weekly sales') {
+    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+    const daysSinceMonday = (weekday + 6) % 7;
+    return { from: shiftDate(today, -daysSinceMonday), to: today };
+  }
+  if (name === 'Monthly sales') return { from: `${today.slice(0, 7)}-01`, to: today };
+  return null;
 }
 
 export function Reports() {
@@ -72,7 +84,14 @@ export function Reports() {
       </div>
       <Button variant="outline" disabled={!overview || loading} onClick={() => { downloadCsv(`windmart-${report.toLowerCase().replaceAll(' ', '-')}`, exportRows()); toast.success('Report exported'); }}><Download />Export CSV</Button>
     </PageHeading>
-    <div className="tabs-strip">{reports.map(name => <Button key={name} variant="ghost" className={report === name ? 'tab-active' : ''} onClick={() => setReport(name)}>{name}</Button>)}</div>
+    <div className="tabs-strip">{reports.map(name => <Button key={name} variant="ghost" className={report === name ? 'tab-active' : ''} onClick={() => {
+        setReport(name);
+        const range = getReportRange(name);
+        if (range) {
+          setFrom(range.from);
+          setTo(range.to);
+        }
+      }}>{name}</Button>)}</div>
     {error && <div className="section-surface flex items-center justify-between gap-3"><p className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={() => { setLoading(true); getReportsOverview(from, to).then(setOverview).catch(e => setError(e instanceof Error ? e.message : 'Unable to load reports.')).finally(() => setLoading(false)); }}><RefreshCw />Retry</Button></div>}
     {loading && <div className="section-surface text-sm text-muted-foreground">Loading live reports…</div>}
     {overview && <>
