@@ -10,6 +10,7 @@ declare global {
   namespace Express {
     interface Request {
       authUser?: AuthUser;
+      storeId?: string;
     }
   }
 }
@@ -61,4 +62,38 @@ export function requireRoles(...roles: Role[]) {
     }
     next();
   };
+}
+
+
+/**
+ * Resolves the active workspace from X-Store-Id and verifies membership.
+ * When no header is supplied, the user's first active membership is selected
+ * to keep existing clients working until the workspace selector is deployed.
+ */
+export async function requireStore(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+    const requestedStoreId = req.header("X-Store-Id");
+    const membership = await prisma.storeMembership.findFirst({
+      where: {
+        userId: req.authUser.id,
+        active: true,
+        ...(requestedStoreId ? { storeId: requestedStoreId } : {}),
+      },
+      orderBy: { createdAt: "asc" },
+      select: { storeId: true, role: true },
+    });
+    if (!membership) {
+      res.status(403).json({ success: false, message: "You do not have access to this store" });
+      return;
+    }
+    req.storeId = membership.storeId;
+    req.authUser.role = membership.role;
+    next();
+  } catch (error) {
+    next(error);
+  }
 }
