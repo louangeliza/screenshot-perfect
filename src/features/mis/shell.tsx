@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Modal, SearchInput, Status } from './shared';
 import { useStore } from './store';
 import { lowStock, nearExpiry, navigationForRole } from '@/services/mis-service';
+import { getProducts } from '@/services/product-api';
 
 const navigation = [
   { title: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -31,8 +32,17 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
+  const [activeInventoryCount, setActiveInventoryCount] = useState<number | null>(null);
   const active = navigation.find(n => n.path === path);
   const alerts = data.products.filter(p => lowStock(p) || nearExpiry(p, data.settings.expiryDays));
+
+  useEffect(() => {
+    let active = true;
+    getProducts(false)
+      .then(products => { if (active) setActiveInventoryCount(products.length); })
+      .catch(() => { if (active) setActiveInventoryCount(null); });
+    return () => { active = false; };
+  }, [path]);
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,7 +79,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <Link to="/" className="brand"><span className="brand-mark"><Sprout size={25}/></span><span>{data.settings.name}<small>SUPERMARKET MIS</small></span></Link>
       <div className="store-location"><span className="location-icon"><ShoppingCart size={18}/></span><div><strong>Store workspace</strong><small>Connected account</small></div><ChevronDown size={14}/></div>
       <span className="nav-label">WORKSPACE</span>
-      <nav>{navigation.filter(n=>navigationForRole(role).includes(n.title)).map((n,i)=><Button key={n.path} variant="ghost" asChild className={`nav-item ${path===n.path?'nav-active':''} ${i===8?'nav-break':''}`} title={n.title}><Link to={n.path} onClick={()=>setMobile(false)}><n.icon size={18}/><span>{n.title}</span>{n.title==='Inventory'&&<small>{alerts.filter(p=>lowStock(p)).length}</small>}</Link></Button>)}</nav>
+      <nav>{navigation.filter(n=>navigationForRole(role).includes(n.title)).map((n,i)=><Button key={n.path} variant="ghost" asChild className={`nav-item ${path===n.path?'nav-active':''} ${i===8?'nav-break':''}`} title={n.title}><Link to={n.path} onClick={()=>setMobile(false)}><n.icon size={18}/><span>{n.title}</span>{n.title==='Inventory'&&activeInventoryCount!==null&&<small>{activeInventoryCount}</small>}</Link></Button>)}</nav>
       <div className="sidebar-bottom">
         <Button variant="ghost" onClick={()=>setPanel('help')}><CircleHelp size={18}/><span>Help & support</span><ArrowUpRight size={14}/></Button>
         <div className="sidebar-user"><span className="avatar">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><div><strong>{user.name}</strong><small>{role}</small></div><Button variant="ghost" size="icon" title="Sign out" onClick={signOut}><LogOut/></Button></div>
