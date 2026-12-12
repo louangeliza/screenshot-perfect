@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { MockMisService, type MisService } from '@/services/mis-service';
 import { clearAuthToken, getCurrentUser, getAuthToken, loginWithPassword, type AuthUser } from '@/services/api-client';
-import type { StoreData, Role } from '@/services/types';
+import type { StoreData, Role, Settings } from '@/services/types';
+import { getStoreSettings } from '@/services/settings-api';
 import { toast } from 'sonner';
 
 interface ContextValue {
@@ -12,6 +13,7 @@ interface ContextValue {
   setRole: (role: Role) => void;
   user: AuthUser | null;
   authLoading: boolean;
+  updateSettings: (settings: Settings) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
 }
@@ -34,6 +36,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
+    getStoreSettings().then(settings => setData(current => ({ ...current, settings }))).catch(error => toast.error(error instanceof Error ? error.message : "Could not load store settings."));
+  }, []);
+
+  useEffect(() => {
     if (!getAuthToken()) {
       setAuthLoading(false);
       return;
@@ -48,6 +54,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const current = await loginWithPassword(email, password);
     setUser(current);
     setRole(frontendRole(current.role));
+  }
+
+  function updateSettings(settings: Settings) {
+    setData(current => ({ ...current, settings }));
   }
 
   function signOut() {
@@ -69,7 +79,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <StoreContext.Provider value={{ data, service, run, role, setRole, user, authLoading, signIn, signOut }}>
+    <StoreContext.Provider value={{ data, service, run, role, setRole, user, authLoading, signIn, signOut, updateSettings }}>
       {children}
     </StoreContext.Provider>
   );
