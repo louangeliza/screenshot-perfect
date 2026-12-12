@@ -9,6 +9,7 @@ import { roles, type Employee, type PurchaseStatus, type Supplier } from '@/serv
 import { getProducts, type ProductRecord } from '@/services/product-api';
 import { createPurchase, getPurchases, receivePurchase, type PurchaseRecord } from '@/services/purchase-api';
 import { createSupplier, getSuppliers, updateSupplier, type SupplierRecord } from '@/services/supplier-api';
+import { createEmployee, getEmployees, updateEmployee } from '@/services/employee-api';
 
 const purchaseStatus = (status: PurchaseRecord['status']): PurchaseStatus => ({
   DRAFT: 'Draft', PENDING: 'Pending', PARTIALLY_RECEIVED: 'Partially received',
@@ -246,4 +247,123 @@ export function Suppliers() {
   </>;
 }
 
-export function Employees(){const {data,service,run}=useStore();const [query,setQuery]=useState('');const [role,setRole]=useState('All roles');const [editing,setEditing]=useState<Employee|null>(null);const rows=data.employees.filter(e=>`${e.name} ${e.email}`.toLowerCase().includes(query.toLowerCase())&&(role==='All roles'||e.role===role));return <><PageHeading title="Employees" description="Your team and what each person can access."><Button onClick={()=>setEditing({id:'',name:'',email:'',phone:'',role:'Cashier',active:true})}><Plus/>Add employee</Button></PageHeading><section className="section-surface"><div className="table-toolbar"><SearchInput value={query} onChange={setQuery} placeholder="Search employees…"/><Select label="Role filter" value={role} onChange={setRole} options={['All roles',...roles]}/></div><DataTable rows={rows} columns={[{key:'name',label:'Name',value:e=>e.name,render:e=><div className="product-cell"><span className="avatar small">{e.name.split(' ').map(x=>x[0]).join('')}</span><strong>{e.name}</strong></div>},{key:'email',label:'Email',value:e=>e.email},{key:'phone',label:'Phone',value:e=>e.phone},{key:'role',label:'Role',value:e=>e.role},{key:'status',label:'Status',value:e=>String(e.active),render:e=><Status tone={e.active?'success':'neutral'}>{e.active?'Active':'Inactive'}</Status>},{key:'a',label:'',value:e=>e.id,render:e=><div className="row-actions"><Button variant="ghost" size="icon" title={`Edit ${e.name}`} onClick={()=>setEditing(e)}><Pencil/></Button><Button variant="ghost" size="icon" title={e.active?`Deactivate ${e.name}`:`Activate ${e.name}`} onClick={()=>run(()=>service.saveEmployee({...e,active:!e.active}),e.active?'Employee deactivated':'Employee activated')}>{e.active?<UserX/>:<UserCheck/>}</Button></div>}]}/></section><Modal title={editing?.id?'Edit employee':'Add employee'} open={Boolean(editing)} onClose={()=>setEditing(null)}>{editing&&<form onSubmit={e=>{e.preventDefault();run(()=>service.saveEmployee({...editing,id:editing.id||`E-${Date.now()}`}),'Employee saved');setEditing(null);}}><div className="form-grid"><Field label="Full name"><Input required value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})}/></Field><Field label="Email"><Input type="email" required value={editing.email} onChange={e=>setEditing({...editing,email:e.target.value})}/></Field><Field label="Phone"><Input type="tel" required value={editing.phone} onChange={e=>setEditing({...editing,phone:e.target.value})}/></Field><Field label="Role"><Select label="Employee role" value={editing.role} onChange={v=>setEditing({...editing,role:v as Employee['role']})} options={roles}/></Field></div><label className="checkbox-field"><input type="checkbox" checked={editing.active} onChange={e=>setEditing({...editing,active:e.target.checked})}/>Account active</label><div className="form-actions"><Button variant="outline" type="button" onClick={()=>setEditing(null)}>Cancel</Button><Button type="submit">Save employee</Button></div></form>}</Modal></>;}
+
+const employeeRoles = [
+  { value: "ADMINISTRATOR", label: "Administrator" },
+  { value: "MANAGER", label: "Manager" },
+  { value: "CASHIER", label: "Cashier" },
+  { value: "INVENTORY_STAFF", label: "Inventory staff" },
+] as const;
+
+type EmployeeRoleValue = typeof employeeRoles[number]["value"];
+type EmployeeForm = { id: string; name: string; email: string; role: EmployeeRoleValue; active: boolean; password: string };
+
+const employeeRoleLabel = (role: EmployeeRoleValue) =>
+  employeeRoles.find(option => option.value === role)?.label ?? role;
+
+export function Employees() {
+  const [employees, setEmployees] = useState<import("@/services/employee-api").EmployeeRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState("");
+  const [role, setRole] = useState("All roles");
+  const [editing, setEditing] = useState<EmployeeForm | null>(null);
+
+  async function refresh() {
+    setEmployees(await getEmployees());
+  }
+
+  useEffect(() => {
+    let active = true;
+    getEmployees()
+      .then(rows => { if (active) setEmployees(rows); })
+      .catch(error => { if (active) toast.error(error instanceof Error ? error.message : "Could not load employees."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const rows = employees.filter(employee =>
+    `${employee.name} ${employee.email}`.toLowerCase().includes(query.toLowerCase()) &&
+    (role === "All roles" || employee.role === role)
+  );
+
+  function openCreate() {
+    setEditing({ id: "", name: "", email: "", role: "CASHIER", active: true, password: "" });
+  }
+
+  async function submitEmployee(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing || saving) return;
+    setSaving(true);
+    try {
+      const input = {
+        name: editing.name.trim(),
+        email: editing.email.trim().toLowerCase(),
+        role: editing.role,
+        ...(editing.id ? {} : { password: editing.password }),
+        ...(editing.id && editing.password ? { password: editing.password } : {}),
+        ...(!editing.id ? {} : { active: editing.active }),
+      };
+      if (editing.id) await updateEmployee(editing.id, input);
+      else await createEmployee({ ...input, password: editing.password });
+      await refresh();
+      setEditing(null);
+      toast.success(editing.id ? "Employee updated." : "Employee account created.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save employee.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleEmployee(employee: import("@/services/employee-api").EmployeeRecord) {
+    try {
+      await updateEmployee(employee.id, { active: !employee.active });
+      await refresh();
+      toast.success(employee.active ? "Employee deactivated." : "Employee activated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update employee status.");
+    }
+  }
+
+  return <>
+    <PageHeading title="Employees" description="Manage staff accounts, roles and access.">
+      <Button onClick={openCreate}><Plus />Add employee</Button>
+    </PageHeading>
+    <section className="section-surface">
+      <div className="table-toolbar">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search employees…" />
+        <Select label="Role filter" value={role} onChange={setRole} options={[
+          { value: "All roles", label: "All roles" },
+          ...employeeRoles.map(option => ({ value: option.value, label: option.label })),
+        ]} />
+      </div>
+      {loading ? <p className="p-6 text-sm text-muted-foreground">Loading employees…</p> : <DataTable rows={rows} columns={[
+        { key: "name", label: "Name", value: employee => employee.name, render: employee => <div className="product-cell"><span className="avatar small">{employee.name.split(" ").map(part => part[0]).join("").slice(0, 2).toUpperCase()}</span><strong>{employee.name}</strong></div> },
+        { key: "email", label: "Email", value: employee => employee.email },
+        { key: "role", label: "Role", value: employee => employeeRoleLabel(employee.role) },
+        { key: "created", label: "Created", value: employee => employee.createdAt, render: employee => new Date(employee.createdAt).toLocaleDateString("en-GB") },
+        { key: "status", label: "Status", value: employee => String(employee.active), render: employee => <Status tone={employee.active ? "success" : "neutral"}>{employee.active ? "Active" : "Inactive"}</Status> },
+        { key: "actions", label: "", value: employee => employee.id, render: employee => <div className="row-actions">
+          <Button variant="ghost" size="icon" title={`Edit ${employee.name}`} onClick={() => setEditing({ id: employee.id, name: employee.name, email: employee.email, role: employee.role, active: employee.active, password: "" })}><Pencil /></Button>
+          <Button variant="ghost" size="icon" title={employee.active ? `Deactivate ${employee.name}` : `Activate ${employee.name}`} onClick={() => void toggleEmployee(employee)}>{employee.active ? <UserX /> : <UserCheck />}</Button>
+        </div> },
+      ]} />}
+    </section>
+    <Modal title={editing?.id ? "Edit employee" : "Add employee"} description={editing?.id ? "Update account details, access role or password." : "Create a staff login for this supermarket."} open={Boolean(editing)} onClose={() => !saving && setEditing(null)}>
+      {editing && <form onSubmit={submitEmployee}>
+        <div className="form-grid">
+          <Field label="Full name"><Input required minLength={2} maxLength={100} value={editing.name} onChange={event => setEditing(current => current ? { ...current, name: event.target.value } : current)} /></Field>
+          <Field label="Email address"><Input type="email" required value={editing.email} onChange={event => setEditing(current => current ? { ...current, email: event.target.value } : current)} /></Field>
+          <Field label="Role"><Select label="Employee role" value={editing.role} onChange={value => setEditing(current => current ? { ...current, role: value as EmployeeRoleValue } : current)} options={employeeRoles.map(option => ({ value: option.value, label: option.label }))} /></Field>
+          <Field label={editing.id ? "New password (optional)" : "Temporary password"}><Input type="password" minLength={12} maxLength={128} required={!editing.id} autoComplete="new-password" value={editing.password} onChange={event => setEditing(current => current ? { ...current, password: event.target.value } : current)} placeholder="At least 12 characters" /></Field>
+        </div>
+        {editing.id && <label className="checkbox-field"><input type="checkbox" checked={editing.active} onChange={event => setEditing(current => current ? { ...current, active: event.target.checked } : current)} />Account active</label>}
+        <div className="form-actions">
+          <Button variant="outline" type="button" disabled={saving} onClick={() => setEditing(null)}>Cancel</Button>
+          <Button type="submit" disabled={saving}>{saving ? "Saving…" : editing.id ? "Save changes" : "Create account"}</Button>
+        </div>
+      </form>}
+    </Modal>
+  </>;
+}
