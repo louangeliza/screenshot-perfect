@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { useState, type ReactNode, type FormEvent } from 'react';
+import { useEffect, useState, type ReactNode, type FormEvent } from 'react';
 import { LayoutDashboard, ShoppingCart, Package, Boxes, ReceiptText, Truck, UsersRound, Users, ChartNoAxesCombined, Settings, Bell, Search, ChevronDown, PanelLeftClose, PanelLeftOpen, Sprout, CircleHelp, ArrowUpRight, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
