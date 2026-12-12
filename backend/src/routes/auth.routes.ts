@@ -88,6 +88,69 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
   }
 });
 
+
+authRouter.get("/users", requireAuth, requireRoles(Role.ADMINISTRATOR), async (_req, res, next) => {
+  try {
+    const users = await prisma.user.findMany({
+      orderBy: [{ createdAt: "desc" }, { name: "asc" }],
+      select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+    });
+    res.json({ success: true, data: users });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.patch("/users/:id", requireAuth, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      name: z.string().trim().min(2).max(100).optional(),
+      email: emailSchema.optional(),
+      role: z.nativeEnum(Role).optional(),
+      active: z.boolean().optional(),
+      password: z.string().min(12).max(128).optional(),
+    }).refine((value) => Object.keys(value).length > 0, "At least one field is required").safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Invalid user details", errors: parsed.error.flatten() });
+      return;
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Employee not found" });
+      return;
+    }
+
+    const nextRole = parsed.data.role ?? existing.role;
+    const nextActive = parsed.data.active ?? existing.active;
+    if (existing.id === req.authUser!.id && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
+      res.status(400).json({ success: false, message: "You cannot deactivate or remove administrator access from your own account" });
+      return;
+    }
+
+    if (existing.role === Role.ADMINISTRATOR && existing.active && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
+      const activeAdmins = await prisma.user.count({ where: { role: Role.ADMINISTRATOR, active: true } });
+      if (activeAdmins <= 1) {
+        res.status(400).json({ success: false, message: "At least one active administrator account must remain" });
+        return;
+      }
+    }
+
+    const data: { name?: string; email?: string; role?: Role; active?: boolean; passwordHash?: string } = {
+      name: parsed.data.name,
+      email: parsed.data.email,
+      role: parsed.data.role,
+      active: parsed.data.active,
+    };
+    if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 12);
+
+    const user = await prisma.user.update({ where: { id: existing.id }, data });
+    res.json({ success: true, message: "Employee updated", data: publicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.post("/users", requireAuth, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
   try {
     const parsed = createUserSchema.safeParse(req.body);
