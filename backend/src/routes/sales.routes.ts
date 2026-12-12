@@ -1,11 +1,11 @@
 import { MovementType, PaymentMethod, Prisma, Role } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const salesRouter = Router();
-salesRouter.use(requireAuth);
+salesRouter.use(requireAuth, requireStore);
 
 const saleInput = z.object({
   items: z.array(z.object({
@@ -41,6 +41,7 @@ salesRouter.get("/", async (req, res, next) => {
       return;
     }
     const where: Prisma.SaleWhereInput = {
+      storeId: req.storeId!,
       ...(paymentValue ? { payment: paymentValue as PaymentMethod } : {}),
       ...(req.query.cashierId ? { cashierId: String(req.query.cashierId) } : {}),
       ...(from || to ? { date: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
@@ -56,7 +57,7 @@ salesRouter.get("/", async (req, res, next) => {
 
 salesRouter.get("/:id", async (req, res, next) => {
   try {
-    const sale = await prisma.sale.findUnique({ where: { id: req.params.id }, include: saleInclude });
+    const sale = await prisma.sale.findUnique({ where: { id: req.params.id, storeId: req.storeId! }, include: saleInclude });
     if (!sale) {
       res.status(404).json({ success: false, message: "Sale not found" });
       return;
@@ -75,7 +76,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
     const { items, discount, payment, tendered } = parsed.data;
     const result = await prisma.$transaction(async (tx) => {
       const products = await tx.product.findMany({
-        where: { id: { in: items.map((item) => item.productId) }, archived: false },
+        where: { id: { in: items.map((item) => item.productId) }, storeId: req.storeId!, archived: false },
       });
       if (products.length !== items.length) return { error: "PRODUCT_NOT_FOUND" as const };
       const byId = new Map(products.map((product) => [product.id, product]));
@@ -89,7 +90,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
       }, new Prisma.Decimal(0));
       const discountAmount = new Prisma.Decimal(discount);
       if (discountAmount.greaterThan(subtotal)) return { error: "INVALID_DISCOUNT" as const };
-      const settings = await tx.storeSettings.findUnique({ where: { id: "store" } });
+      const settings = await tx.storeSettings.findUnique({ where: { storeId: req.storeId! } });
       const taxRate = settings?.taxRate ?? new Prisma.Decimal(0);
       const taxable = subtotal.minus(discountAmount);
       const tax = taxable.mul(taxRate).div(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
@@ -106,7 +107,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
       }
       const sale = await tx.sale.create({
         data: {
-          cashierId: req.authUser!.id, subtotal, discount: discountAmount, tax, total,
+          storeId: req.storeId!, cashierId: req.authUser!.id, subtotal, discount: discountAmount, tax, total,
           payment, tendered: amountTendered,
           items: { create: items.map((item) => {
             const product = byId.get(item.productId)!;
@@ -118,7 +119,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
       for (const item of items) {
         await tx.stockMovement.create({
           data: {
-            productId: item.productId, userId: req.authUser!.id, type: MovementType.SALE,
+            storeId: req.storeId!, productId: item.productId, userId: req.authUser!.id, type: MovementType.SALE,
             quantity: -item.quantity, note: `Sale ${sale.id}`,
           },
         });
@@ -155,20 +156,20 @@ salesRouter.post("/:id/refund", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), 
       return;
     }
     const result = await prisma.$transaction(async (tx) => {
-      const sale = await tx.sale.findUnique({ where: { id: req.params.id }, include: { items: true } });
+      const sale = await tx.sale.findUnique({ where: { id: req.params.id, storeId: req.storeId! }, include: { items: true } });
       if (!sale) return { error: "NOT_FOUND" as const };
       if (!sale.refunded.equals(0)) return { error: "ALREADY_REFUNDED" as const };
-      await tx.sale.update({ where: { id: sale.id }, data: { refunded: sale.total } });
+      await tx.sale.update({ where: { id: sale.id, storeId: req.storeId! }, data: { refunded: sale.total } });
       for (const item of sale.items) {
         await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
         await tx.stockMovement.create({
           data: {
-            productId: item.productId, userId: req.authUser!.id, type: MovementType.RETURN,
+            storeId: req.storeId!, productId: item.productId, userId: req.authUser!.id, type: MovementType.RETURN,
             quantity: item.quantity, note: `Refund for sale ${sale.id}: ${parsed.data.reason}`,
           },
         });
       }
-      return { sale: await tx.sale.findUnique({ where: { id: sale.id }, include: saleInclude }) };
+      return { sale: await tx.sale.findUnique({ where: { id: sale.id, storeId: req.storeId! }, include: saleInclude }) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if ("error" in result && result.error) {
       const failure = result.error === "NOT_FOUND"
