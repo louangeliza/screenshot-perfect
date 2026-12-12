@@ -1,11 +1,11 @@
 import { Role } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const suppliersRouter = Router();
-suppliersRouter.use(requireAuth);
+suppliersRouter.use(requireAuth, requireStore);
 
 const supplierInput = z.object({
   name: z.string().trim().min(1).max(150),
@@ -22,7 +22,7 @@ suppliersRouter.get("/", async (req, res, next) => {
     const search = String(req.query.search ?? "").trim();
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-    const where = search ? {
+    const where = { storeId: req.storeId!, ...(search ? {
       OR: [
         { name: { contains: search, mode: "insensitive" as const } },
         { contact: { contains: search, mode: "insensitive" as const } },
@@ -44,7 +44,7 @@ suppliersRouter.get("/", async (req, res, next) => {
 suppliersRouter.get("/:id", async (req, res, next) => {
   try {
     const supplier = await prisma.supplier.findUnique({
-      where: { id: req.params.id },
+      where: { id: req.params.id, storeId: req.storeId! },
       include: { _count: { select: { purchases: true } } },
     });
     if (!supplier) {
@@ -62,7 +62,7 @@ suppliersRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.IN
       res.status(400).json({ success: false, message: "Invalid supplier data", errors: parsed.error.flatten() });
       return;
     }
-    const supplier = await prisma.supplier.create({ data: parsed.data });
+    const supplier = await prisma.supplier.create({ data: { ...parsed.data, storeId: req.storeId! } });
     res.status(201).json({ success: true, data: supplier });
   } catch (error) { next(error); }
 });
@@ -74,7 +74,7 @@ suppliersRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Rol
       res.status(400).json({ success: false, message: "Invalid supplier data", errors: parsed.success ? undefined : parsed.error.flatten() });
       return;
     }
-    const existing = await prisma.supplier.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.supplier.findUnique({ where: { id: req.params.id, storeId: req.storeId! } });
     if (!existing) {
       res.status(404).json({ success: false, message: "Supplier not found" });
       return;
