@@ -394,6 +394,23 @@ export const openApiSpec = {
         },
       },
     },
+    "/reports/overview": {
+      get: {
+        tags: ["Reports"],
+        summary: "Get database-backed sales, purchase, product, and inventory reports",
+        description: "Returns report metrics for the requested date range. Dates use Africa/Kigali (UTC+02:00). Sales metrics exclude fully refunded sales; refund totals are reported separately. Inventory valuation and alerts reflect current stock.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "from", in: "query", required: true, description: "Start date (YYYY-MM-DD)", schema: { type: "string", format: "date", example: "2026-12-01" } },
+          { name: "to", in: "query", required: true, description: "End date (YYYY-MM-DD)", schema: { type: "string", format: "date", example: "2026-12-12" } },
+        ],
+        responses: {
+          "200": { description: "Sales, product performance, inventory valuation and purchase summaries" },
+          "400": { description: "Invalid date range or range longer than 366 days" },
+          "401": { description: "Missing or invalid token" },
+        },
+      },
+    },
     "/sales": {
       get: {
         tags: ["Sales"], summary: "List sales", security: [{ bearerAuth: [] }],
