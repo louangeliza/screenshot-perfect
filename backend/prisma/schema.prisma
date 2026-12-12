@@ -178,6 +178,7 @@ model Sale {
   id        String        @id @default(cuid())
   storeId   String
   date      DateTime      @default(now())
+  createdAt DateTime      @default(now())
   cashierId String
   cashier   User          @relation(fields: [cashierId], references: [id])
   subtotal  Decimal       @db.Decimal(12, 2)
