@@ -254,21 +254,6 @@ export const openApiSpec = {
         responses: { "200": { description: "Staff account updated" }, "400": { description: "Invalid update or last administrator protection" }, "401": { description: "Missing or invalid token" }, "403": { description: "Administrator role required" }, "404": { description: "Employee not found" }, "409": { description: "Email already exists" } },
       },
     },
-      post: {
-        tags: ["Authentication"],
-        summary: "Create a staff account",
-        description: "Administrator only.",
-        security: [{ bearerAuth: [] }],
-        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/StaffInput" } } } },
-        responses: {
-          "201": { description: "Staff account created" },
-          "400": { description: "Invalid staff details" },
-          "401": { description: "Missing or invalid token" },
-          "403": { description: "Administrator role required" },
-          "409": { description: "Email already exists" },
-        },
-      },
-    },
     "/categories": {
       get: {
         tags: ["Categories"],
