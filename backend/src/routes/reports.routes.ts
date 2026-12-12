@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const reportsRouter = Router();
-reportsRouter.use(requireAuth);
+reportsRouter.use(requireAuth, requireStore);
 
 function parseDate(value: string, endOfDay = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -37,12 +37,12 @@ reportsRouter.get("/overview", async (req, res, next) => {
 
     const [sales, purchases, products, settings] = await Promise.all([
       prisma.sale.findMany({
-        where: { date: { gte: from, lte: to } },
+        where: { storeId: req.storeId!, date: { gte: from, lte: to } },
         include: { items: true },
         orderBy: { date: "asc" },
       }),
       prisma.purchase.findMany({
-        where: { createdAt: { gte: from, lte: to }, status: { not: "CANCELLED" } },
+        where: { storeId: req.storeId!, createdAt: { gte: from, lte: to }, status: { not: "CANCELLED" } },
         include: {
           supplier: { select: { id: true, name: true } },
           items: { select: { quantity: true, receivedQty: true, unitCost: true } },
@@ -50,11 +50,11 @@ reportsRouter.get("/overview", async (req, res, next) => {
         orderBy: { createdAt: "desc" },
       }),
       prisma.product.findMany({
-        where: { archived: false },
+        where: { storeId: req.storeId!, archived: false },
         include: { category: { select: { name: true } } },
         orderBy: { name: "asc" },
       }),
-      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true, expiryDays: true } }),
+      prisma.storeSettings.findUnique({ where: { storeId: req.storeId! }, select: { currency: true, expiryDays: true } }),
     ]);
 
     const completedSales = sales.filter((sale) => sale.refunded.equals(0));
