@@ -54,7 +54,7 @@ reportsRouter.get("/overview", async (req, res, next) => {
         include: { category: { select: { name: true } } },
         orderBy: { name: "asc" },
       }),
-      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true } }),
+      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true, expiryDays: true } }),
     ]);
 
     const completedSales = sales.filter((sale) => sale.refunded.equals(0));
@@ -97,7 +97,7 @@ reportsRouter.get("/overview", async (req, res, next) => {
 
     const productPerformance = [...performanceMap.values()].sort((a, b) => b.revenue - a.revenue);
     const now = new Date();
-    const expiryLimit = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expiryLimit = new Date(now.getTime() + (settings?.expiryDays ?? 30) * 24 * 60 * 60 * 1000);
     const inventoryRows = products.map((product) => {
       const expiryDate = product.expiry;
       const status = product.stock > 0 && expiryDate && expiryDate < now
