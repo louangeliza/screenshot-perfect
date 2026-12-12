@@ -7,6 +7,7 @@ import { useStore } from './store';
 import { DataTable, Field, Money, PageHeading, Status, downloadCsv } from './shared';
 import { getReportsOverview, type ReportsOverview } from '@/services/reports-api';
 import type { Settings as S } from '@/services/types';
+import { getStoreSettings, updateStoreSettings } from '@/services/settings-api';
 
 const reports = ['Daily sales', 'Weekly sales', 'Monthly sales', 'Product performance', 'Purchases', 'Inventory valuation', 'Low stock', 'Expiry', 'Profit & loss'];
 
@@ -110,8 +111,85 @@ export function Reports() {
 }
 
 export function SettingsPage() {
-  const {data,service,run} = useStore();
-  const [form,setForm] = useState<S>(data.settings);
-  const t = (k:keyof S,l:string) => <Field label={l}><Input required value={String(form[k])} onChange={e=>setForm({...form,[k]:e.target.value})}/></Field>;
-  return <><PageHeading title="Settings" description="Store details, receipts, and alert preferences."/><form className="settings-layout" onSubmit={e=>{e.preventDefault();if(form.taxRate<0||form.taxRate>100||form.expiryDays<1){toast.error('Enter a tax rate from 0 to 100 and at least 1 alert day.');return;}run(()=>service.saveSettings(form),'Settings saved');}}><div className="settings-section"><h2>Store details</h2><p>Shown in the workspace and on receipts.</p><div className="form-grid">{t('name','Supermarket name')}{t('phone','Phone number')}<div className="form-full">{t('address','Business address')}</div></div></div><div className="settings-section"><h2>Money</h2><p>Currency and tax used at checkout.</p><div className="form-grid">{t('currency','Currency')}<Field label="Tax rate (%)"><Input type="number" min="0" max="100" step="any" value={form.taxRate} onChange={e=>setForm({...form,taxRate:Number(e.target.value)})}/></Field></div></div><div className="settings-section"><h2>Receipts</h2><p>Customise what customers see.</p><Field label="Receipt footer"><textarea value={form.receiptFooter} onChange={e=>setForm({...form,receiptFooter:e.target.value})}/></Field><label className="checkbox-field"><input type="checkbox" checked={form.showTax} onChange={e=>setForm({...form,showTax:e.target.checked})}/>Show tax line on receipts</label></div><div className="settings-section"><h2>Inventory alerts</h2><p>Minimum stock is set per product.</p><Field label="Warn about expiry this many days ahead"><Input type="number" min="1" step="1" value={form.expiryDays} onChange={e=>setForm({...form,expiryDays:Number(e.target.value)})}/></Field></div><div className="settings-actions"><Button variant="outline" type="button" onClick={()=>setForm(data.settings)}>Discard changes</Button><Button type="submit">Save settings</Button></div></form></>;
+  const { data, updateSettings } = useStore();
+  const [form, setForm] = useState<S>(data.settings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getStoreSettings()
+      .then(settings => {
+        if (active) {
+          setForm(settings);
+          updateSettings(settings);
+        }
+      })
+      .catch(error => toast.error(error instanceof Error ? error.message : "Could not load store settings."))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  function update<K extends keyof S>(key: K, value: S[K]) {
+    setForm(current => ({ ...current, [key]: value }));
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (!form.name.trim() || !/^[A-Z]{3}$/.test(form.currency) || form.taxRate < 0 || form.taxRate > 100 || !Number.isInteger(form.expiryDays) || form.expiryDays < 1 || form.expiryDays > 365) {
+      toast.error("Check the store name, 3-letter currency code, tax rate and expiry alert days.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const saved = await updateStoreSettings({ ...form, name: form.name.trim(), currency: form.currency.toUpperCase() });
+      setForm(saved);
+      updateSettings(saved);
+      toast.success("Store settings saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save store settings.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const field = (label: string, value: string, onChange: (value: string) => void, props: React.ComponentProps<typeof Input> = {}) =>
+    <Field label={label}><Input {...props} value={value} onChange={event => onChange(event.target.value)} /></Field>;
+
+  if (loading) return <><PageHeading title="Settings" description="Store details, receipts, and alert preferences." /><p className="p-6 text-sm text-muted-foreground">Loading store settings…</p></>;
+
+  return <>
+    <PageHeading title="Settings" description="Store details, receipts, and alert preferences." />
+    <form className="settings-layout" onSubmit={submit}>
+      <div className="settings-section">
+        <h2>Store details</h2><p>Shown in the workspace and on receipts.</p>
+        <div className="form-grid">
+          {field("Supermarket name", form.name, value => update("name", value), { required: true, maxLength: 150 })}
+          {field("Phone number", form.phone, value => update("phone", value), { type: "tel", maxLength: 40 })}
+          <div className="form-full">{field("Business address", form.address, value => update("address", value), { maxLength: 300 })}</div>
+        </div>
+      </div>
+      <div className="settings-section">
+        <h2>Money</h2><p>Currency and tax used at checkout.</p>
+        <div className="form-grid">
+          {field("Currency code", form.currency, value => update("currency", value.toUpperCase()), { required: true, minLength: 3, maxLength: 3, placeholder: "RWF" })}
+          <Field label="Tax rate (%)"><Input type="number" min="0" max="100" step="0.01" value={form.taxRate} onChange={event => update("taxRate", Number(event.target.value))} /></Field>
+        </div>
+      </div>
+      <div className="settings-section">
+        <h2>Receipts</h2><p>Customise what customers see.</p>
+        <Field label="Receipt footer"><textarea maxLength={1000} value={form.receiptFooter} onChange={event => update("receiptFooter", event.target.value)} /></Field>
+        <label className="checkbox-field"><input type="checkbox" checked={form.showTax} onChange={event => update("showTax", event.target.checked)} />Show tax line on receipts</label>
+      </div>
+      <div className="settings-section">
+        <h2>Inventory alerts</h2><p>Minimum stock is set per product.</p>
+        <Field label="Warn about expiry this many days ahead"><Input type="number" min="1" max="365" step="1" value={form.expiryDays} onChange={event => update("expiryDays", Number(event.target.value))} /></Field>
+      </div>
+      <div className="settings-actions">
+        <Button variant="outline" type="button" disabled={saving} onClick={() => setForm(data.settings)}>Discard changes</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save settings"}</Button>
+      </div>
+    </form>
+  </>;
 }
