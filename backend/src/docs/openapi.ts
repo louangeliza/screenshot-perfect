@@ -18,6 +18,7 @@ export const openApiSpec = {
     { name: "Sales", description: "Checkout, transaction history, and refunds" },
     { name: "Dashboard", description: "Store overview, sales analytics, and inventory alerts" },
     { name: "Reports", description: "Date-filtered sales, product, inventory, and purchase reports" },
+    { name: "Settings", description: "Store identity, currency, tax, receipt and alert preferences" },
   ],
   components: {
     securitySchemes: {
@@ -411,6 +412,21 @@ export const openApiSpec = {
           "400": { description: "Invalid date range or range longer than 366 days" },
           "401": { description: "Missing or invalid token" },
         },
+      },
+    },
+    "/settings": {
+      get: {
+        tags: ["Settings"], summary: "Get store settings",
+        description: "Available to authenticated users. Returns store identity, currency, tax, receipt and expiry alert preferences.",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Current store settings" }, "401": { description: "Missing or invalid token" } },
+      },
+      put: {
+        tags: ["Settings"], summary: "Update store settings",
+        description: "Administrator only.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name", "address", "phone", "currency", "taxRate", "receiptFooter", "showTax", "expiryDays"], properties: { name: { type: "string", minLength: 1, maxLength: 150 }, address: { type: "string", nullable: true }, phone: { type: "string", nullable: true }, currency: { type: "string", pattern: "^[A-Z]{3}$", example: "RWF" }, taxRate: { type: "number", minimum: 0, maximum: 100 }, receiptFooter: { type: "string", maxLength: 1000 }, showTax: { type: "boolean" }, expiryDays: { type: "integer", minimum: 1, maximum: 365 } } } } } },
+        responses: { "200": { description: "Store settings updated" }, "400": { description: "Invalid settings" }, "401": { description: "Missing or invalid token" }, "403": { description: "Administrator role required" } },
       },
     },
     "/reports/overview": {
