@@ -33,6 +33,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [activeInventoryCount, setActiveInventoryCount] = useState<number | null>(null);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const active = navigation.find(n => n.path === path);
   const alerts = data.products.filter(p => lowStock(p) || nearExpiry(p, data.settings.expiryDays));
 
@@ -77,7 +78,45 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     {mobile && <div className="sidebar-backdrop" onClick={()=>setMobile(false)}/>}
     <aside className={`workspace-sidebar ${mobile ? 'mobile-open' : ''}`}>
       <Link to="/" className="brand"><span className="brand-mark"><Sprout size={25}/></span><span>{data.settings.name}<small>SUPERMARKET MIS</small></span></Link>
-      <div className="store-location"><span className="location-icon"><ShoppingCart size={18}/></span><div><strong>Store workspace</strong><small>Connected account</small></div><ChevronDown size={14}/></div>
+      <div className="relative px-3">
+        <button
+          type="button"
+          className="store-location w-full"
+          aria-expanded={workspaceOpen}
+          aria-haspopup="true"
+          onClick={() => setWorkspaceOpen(open => !open)}
+        >
+          <span className="location-icon"><ShoppingCart size={18}/></span>
+          <div className="min-w-0 flex-1 text-left">
+            <strong className="block truncate">{data.settings.name || 'Store workspace'}</strong>
+            <small className="block truncate">{user.email}</small>
+          </div>
+          <ChevronDown size={14} className={workspaceOpen ? 'rotate-180 transition-transform' : 'transition-transform'}/>
+        </button>
+        {workspaceOpen && (
+          <div className="absolute left-3 right-3 top-full z-50 mt-2 rounded-lg border bg-card p-3 shadow-lg">
+            <div className="flex items-center gap-2 border-b pb-3">
+              <span className="location-icon"><ShoppingCart size={16}/></span>
+              <div className="min-w-0">
+                <strong className="block truncate text-sm">{data.settings.name || 'Store workspace'}</strong>
+                <small className="block truncate text-xs text-muted-foreground">Current store</small>
+              </div>
+            </div>
+            <div className="py-3">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{role}</p>
+            </div>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => { setWorkspaceOpen(false); setMobile(false); window.location.href = '/settings'; }}
+            >
+              <Settings size={15}/> Store settings
+            </Button>
+          </div>
+        )}
+      </div>
       <span className="nav-label">WORKSPACE</span>
       <nav>{navigation.filter(n=>navigationForRole(role).includes(n.title)).map((n,i)=><Button key={n.path} variant="ghost" asChild className={`nav-item ${path===n.path?'nav-active':''} ${i===8?'nav-break':''}`} title={n.title}><Link to={n.path} onClick={()=>setMobile(false)}><n.icon size={18}/><span>{n.title}</span>{n.title==='Inventory'&&activeInventoryCount!==null&&activeInventoryCount>0&&<small>{activeInventoryCount}</small>}</Link></Button>)}</nav>
       <div className="sidebar-bottom">
