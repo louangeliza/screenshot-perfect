@@ -38,69 +38,114 @@ enum PurchaseStatus {
 }
 
 model User {
-  id           String          @id @default(cuid())
+  id           String             @id @default(cuid())
   name         String
-  email        String          @unique
+  email        String             @unique
   passwordHash String
-  role         Role            @default(CASHIER)
-  active       Boolean         @default(true)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  role         Role               @default(CASHIER)
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
   sales        Sale[]
+  movements    StockMovement[]
+  purchases    Purchase[]         @relation("PurchaseCreatedBy")
+  memberships  StoreMembership[]
+}
+
+model Store {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  memberships StoreMembership[]
+  categories  Category[]
+  products    Product[]
+  suppliers   Supplier[]
+  purchases   Purchase[]
+  sales       Sale[]
   movements   StockMovement[]
-  purchases   Purchase[]      @relation("PurchaseCreatedBy")
+  settings    StoreSettings?
+}
+
+model StoreMembership {
+  id        String   @id @default(cuid())
+  storeId   String
+  userId    String
+  role      Role     @default(CASHIER)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, userId])
+  @@index([userId, active])
 }
 
 model Category {
   id        String    @id @default(cuid())
-  name      String    @unique
+  storeId   String
+  name      String
   createdAt DateTime  @default(now())
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   products  Product[]
+
+  @@unique([storeId, name])
+  @@index([storeId])
 }
 
 model Product {
-  id          String          @id @default(cuid())
-  name        String
-  sku         String          @unique
-  barcode     String?         @unique
-  description String?
-  cost        Decimal         @db.Decimal(12, 2)
-  price       Decimal         @db.Decimal(12, 2)
-  stock       Int             @default(0)
-  minimum     Int             @default(0)
-  unit        String          @default("piece")
-  expiry      DateTime?
-  archived    Boolean         @default(false)
-  image       String?
-  categoryId  String?
-  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  saleItems   SaleItem[]
+  id            String          @id @default(cuid())
+  storeId       String
+  name          String
+  sku           String
+  barcode       String?
+  description   String?
+  cost          Decimal         @db.Decimal(12, 2)
+  price         Decimal         @db.Decimal(12, 2)
+  stock         Int             @default(0)
+  minimum       Int             @default(0)
+  unit          String          @default("piece")
+  expiry        DateTime?
+  archived      Boolean         @default(false)
+  image         String?
+  categoryId    String?
+  store         Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category      Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  saleItems     SaleItem[]
   purchaseItems PurchaseItem[]
-  movements   StockMovement[]
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  movements     StockMovement[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
-  @@index([name])
-  @@index([categoryId])
-  @@index([archived])
+  @@unique([storeId, sku])
+  @@unique([storeId, barcode])
+  @@index([storeId, name])
+  @@index([storeId, categoryId])
+  @@index([storeId, archived])
 }
 
 model Supplier {
   id        String     @id @default(cuid())
+  storeId   String
   name      String
   contact   String?
   email     String?
   phone     String?
   address   String?
   notes     String?
+  store     Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
   purchases Purchase[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+
+  @@index([storeId, name])
 }
 
 model Purchase {
   id          String         @id @default(cuid())
-  reference   String         @unique
+  storeId     String
+  reference   String
   supplierId  String
   supplier    Supplier       @relation(fields: [supplierId], references: [id])
   status      PurchaseStatus @default(DRAFT)
@@ -109,24 +154,29 @@ model Purchase {
   createdById String
   createdBy   User           @relation("PurchaseCreatedBy", fields: [createdById], references: [id])
   items       PurchaseItem[]
+  store       Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   receivedAt  DateTime?
+
+  @@unique([storeId, reference])
+  @@index([storeId, createdAt])
 }
 
 model PurchaseItem {
-  id             String   @id @default(cuid())
-  purchaseId     String
-  purchase       Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  productId      String
-  product        Product  @relation(fields: [productId], references: [id])
-  quantity       Int
-  receivedQty    Int      @default(0)
-  unitCost       Decimal  @db.Decimal(12, 2)
+  id          String   @id @default(cuid())
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int
+  receivedQty Int      @default(0)
+  unitCost    Decimal  @db.Decimal(12, 2)
 }
 
 model Sale {
   id        String        @id @default(cuid())
+  storeId   String
   date      DateTime      @default(now())
   cashierId String
   cashier   User          @relation(fields: [cashierId], references: [id])
@@ -138,9 +188,9 @@ model Sale {
   tendered  Decimal       @default(0) @db.Decimal(12, 2)
   refunded  Decimal       @default(0) @db.Decimal(12, 2)
   items     SaleItem[]
-  createdAt DateTime      @default(now())
+  store     Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([date])
+  @@index([storeId, date])
   @@index([cashierId])
 }
 
@@ -158,6 +208,7 @@ model SaleItem {
 
 model StockMovement {
   id        String       @id @default(cuid())
+  storeId   String
   productId String
   product   Product      @relation(fields: [productId], references: [id])
   userId    String?
@@ -165,13 +216,16 @@ model StockMovement {
   type      MovementType
   quantity  Int
   note      String?
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
   createdAt DateTime     @default(now())
 
+  @@index([storeId, createdAt])
   @@index([productId, createdAt])
 }
 
 model StoreSettings {
   id          String   @id @default("store")
+  storeId     String   @unique
   name        String   @default("My Supermarket")
   address     String?
   phone       String?
@@ -181,5 +235,6 @@ model StoreSettings {
   receiptNote String?
   showTax     Boolean  @default(true)
   expiryDays  Int      @default(30)
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   updatedAt   DateTime @updatedAt
 }
