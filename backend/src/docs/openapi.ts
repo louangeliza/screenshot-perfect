@@ -17,6 +17,7 @@ export const openApiSpec = {
     { name: "Purchases", description: "Purchase orders and stock receiving" },
     { name: "Sales", description: "Checkout, transaction history, and refunds" },
     { name: "Dashboard", description: "Store overview, sales analytics, and inventory alerts" },
+    { name: "Reports", description: "Date-filtered sales, product, inventory, and purchase reports" },
   ],
   components: {
     securitySchemes: {
