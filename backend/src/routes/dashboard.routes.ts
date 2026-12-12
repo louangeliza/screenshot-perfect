@@ -1,10 +1,10 @@
 import { PaymentMethod, Prisma } from "@prisma/client";
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const dashboardRouter = Router();
-dashboardRouter.use(requireAuth);
+dashboardRouter.use(requireAuth, requireStore);
 
 const saleInclude = {
   cashier: { select: { id: true, name: true, email: true } },
@@ -69,18 +69,18 @@ dashboardRouter.get("/overview", async (req, res, next) => {
 
     const previousTo = new Date(from.getTime() - 1);
     const previousFrom = new Date(previousTo.getTime() - rangeMs + 1);
-    const currentWhere: Prisma.SaleWhereInput = { date: { gte: from, lte: to } };
-    const previousWhere: Prisma.SaleWhereInput = { date: { gte: previousFrom, lte: previousTo } };
+    const currentWhere: Prisma.SaleWhereInput = { storeId: req.storeId!, date: { gte: from, lte: to } };
+    const previousWhere: Prisma.SaleWhereInput = { storeId: req.storeId!, date: { gte: previousFrom, lte: previousTo } };
 
     const [currentSales, previousSales, products, recentSales, settings] = await Promise.all([
       prisma.sale.findMany({ where: currentWhere, include: { items: true }, orderBy: { date: "asc" } }),
       prisma.sale.findMany({ where: previousWhere, include: { items: true } }),
       prisma.product.findMany({
-        where: { archived: false },
+        where: { storeId: req.storeId!, archived: false },
         select: { id: true, name: true, sku: true, stock: true, minimum: true, cost: true, price: true, expiry: true, unit: true },
       }),
       prisma.sale.findMany({ where: currentWhere, include: saleInclude, orderBy: { date: "desc" }, take: 5 }),
-      prisma.storeSettings.findUnique({ where: { id: "store" }, select: { currency: true, expiryDays: true } }),
+      prisma.storeSettings.findUnique({ where: { storeId: req.storeId! }, select: { currency: true, expiryDays: true } }),
     ]);
 
     const metrics = summarizeSales(currentSales);
@@ -121,7 +121,7 @@ dashboardRouter.get("/overview", async (req, res, next) => {
 
     const productIds = [...topMap.keys()];
     if (productIds.length) {
-      const skuRows = await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true } });
+      const skuRows = await prisma.product.findMany({ where: { id: { in: productIds }, storeId: req.storeId! }, select: { id: true, sku: true } });
       for (const row of skuRows) {
         const top = topMap.get(row.id);
         if (top) top.sku = row.sku;
