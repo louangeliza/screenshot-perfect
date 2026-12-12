@@ -14,6 +14,7 @@ import { purchasesRouter } from "./routes/purchases.routes";
 import { salesRouter } from "./routes/sales.routes";
 import { dashboardRouter } from "./routes/dashboard.routes";
 import { inventoryRouter } from "./routes/inventory.routes";
+import { reportsRouter } from "./routes/reports.routes";
 
 export const app = express();
 
@@ -51,6 +52,7 @@ app.use(`${env.API_PREFIX}/purchases`, purchasesRouter);
 app.use(`${env.API_PREFIX}/sales`, salesRouter);
 app.use(`${env.API_PREFIX}/dashboard`, dashboardRouter);
 app.use(`${env.API_PREFIX}/inventory`, inventoryRouter);
+app.use(`${env.API_PREFIX}/reports`, reportsRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
