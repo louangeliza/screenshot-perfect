@@ -1,11 +1,11 @@
 import { MovementType, Prisma, PurchaseStatus, Role } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const purchasesRouter = Router();
-purchasesRouter.use(requireAuth);
+purchasesRouter.use(requireAuth, requireStore);
 
 const purchaseInput = z.object({
   supplierId: z.string().min(1),
@@ -51,7 +51,7 @@ purchasesRouter.get("/", async (req, res, next) => {
       res.status(400).json({ success: false, message: "Invalid purchase status" });
       return;
     }
-    const where = status ? { status: status as PurchaseStatus } : {};
+    const where: Prisma.PurchaseWhereInput = { storeId: req.storeId!, ...(status ? { status: status as PurchaseStatus } : {}) };
     const [items, total] = await prisma.$transaction([
       prisma.purchase.findMany({
         where, include: purchaseInclude, orderBy: { createdAt: "desc" },
@@ -66,7 +66,7 @@ purchasesRouter.get("/", async (req, res, next) => {
 purchasesRouter.get("/:id", async (req, res, next) => {
   try {
     const purchase = await prisma.purchase.findUnique({
-      where: { id: req.params.id }, include: purchaseInclude,
+      where: { id: req.params.id, storeId: req.storeId! }, include: purchaseInclude,
     });
     if (!purchase) {
       res.status(404).json({ success: false, message: "Purchase not found" });
@@ -85,9 +85,9 @@ purchasesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.IN
     }
     const { supplierId, notes, items } = parsed.data;
     const [supplier, products] = await Promise.all([
-      prisma.supplier.findUnique({ where: { id: supplierId } }),
+      prisma.supplier.findFirst({ where: { id: supplierId, storeId: req.storeId! } }),
       prisma.product.findMany({
-        where: { id: { in: items.map((item) => item.productId) }, archived: false },
+        where: { id: { in: items.map((item) => item.productId) }, storeId: req.storeId!, archived: false },
         select: { id: true },
       }),
     ]);
@@ -105,7 +105,7 @@ purchasesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.IN
     );
     const purchase = await prisma.purchase.create({
       data: {
-        reference: makeReference(), supplierId, notes, status: PurchaseStatus.PENDING,
+        storeId: req.storeId!, reference: makeReference(), supplierId, notes, status: PurchaseStatus.PENDING,
         total, createdById: req.authUser!.id,
         items: { create: items.map((item) => ({
           productId: item.productId, quantity: item.quantity,
@@ -127,7 +127,7 @@ purchasesRouter.post("/:id/receive", requireRoles(Role.ADMINISTRATOR, Role.MANAG
     }
     const result = await prisma.$transaction(async (tx) => {
       const purchase = await tx.purchase.findUnique({
-        where: { id: req.params.id }, include: { items: true },
+        where: { id: req.params.id, storeId: req.storeId! }, include: { items: true },
       });
       if (!purchase) return { error: "NOT_FOUND" as const };
       if (purchase.status === PurchaseStatus.RECEIVED || purchase.status === PurchaseStatus.CANCELLED) {
@@ -152,7 +152,7 @@ purchasesRouter.post("/:id/receive", requireRoles(Role.ADMINISTRATOR, Role.MANAG
         });
         await tx.stockMovement.create({
           data: {
-            productId: item.productId, userId: req.authUser!.id,
+            storeId: req.storeId!, productId: item.productId, userId: req.authUser!.id,
             type: MovementType.PURCHASE_RECEIVED, quantity: receipt.quantity,
             note: `Received against purchase ${purchase.reference}`,
           },
