@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Role } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
@@ -10,7 +11,7 @@ storesRouter.use(requireAuth);
 storesRouter.get("/", async (req, res, next) => {
   try {
     const memberships = await prisma.storeMembership.findMany({
-      where: { userId: req.authUser!.id, active: true, store: { memberships: { some: { userId: req.authUser!.id, active: true } } } },
+      where: { userId: req.authUser!.id, active: true },
       include: { store: { select: { id: true, name: true, slug: true, createdAt: true } } },
       orderBy: { createdAt: "asc" },
     });
@@ -33,7 +34,7 @@ storesRouter.post("/", async (req, res, next) => {
 
     const name = parsed.data.name;
     const baseSlug = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 45) || "store";
-    const slug = `${baseSlug}-${crypto.randomUUID().slice(0, 8)}`;
+    const slug = `${baseSlug}-${randomUUID().slice(0, 8)}`;
 
     const store = await prisma.$transaction(async (tx) => {
       const created = await tx.store.create({
