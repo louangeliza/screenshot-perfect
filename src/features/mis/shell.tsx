@@ -39,7 +39,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     getProducts(false)
-      .then(products => { if (active) setActiveInventoryCount(products.length); })
+      .then(products => { if (active) setActiveInventoryCount(products.filter(lowStock).length); })
       .catch(() => { if (active) setActiveInventoryCount(null); });
     return () => { active = false; };
   }, [path]);
