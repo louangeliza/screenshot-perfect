@@ -224,7 +224,7 @@ model StockMovement {
 }
 
 model StoreSettings {
-  id          String   @id @default("store")
+  id          String   @id @default(cuid())
   storeId     String   @unique
   name        String   @default("My Supermarket")
   address     String?
