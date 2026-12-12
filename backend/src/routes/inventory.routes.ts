@@ -1,11 +1,11 @@
 import { MovementType, Prisma, Role } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 
 export const inventoryRouter = Router();
-inventoryRouter.use(requireAuth);
+inventoryRouter.use(requireAuth, requireStore);
 
 const movementInput = z.object({
   productId: z.string().min(1),
@@ -28,7 +28,7 @@ inventoryRouter.get("/movements", async (req, res, next) => {
     }
     const productId = req.query.productId ? String(req.query.productId) : undefined;
     const rows = await prisma.stockMovement.findMany({
-      where: { ...(type ? { type: type as MovementType } : {}), ...(productId ? { productId } : {}) },
+      where: { storeId: req.storeId!, ...(type ? { type: type as MovementType } : {}), ...(productId ? { productId } : {}) },
       include: { product: { select: { id: true, name: true, stock: true } }, user: { select: { name: true } } },
       orderBy: { createdAt: "desc" }, take: limit,
     });
@@ -57,15 +57,15 @@ inventoryRouter.post("/movements", requireRoles(Role.ADMINISTRATOR, Role.MANAGER
     }
     const { productId, type, quantity, note } = parsed.data;
     const result = await prisma.$transaction(async (tx) => {
-      const product = await tx.product.findFirst({ where: { id: productId, archived: false } });
+      const product = await tx.product.findFirst({ where: { id: productId, storeId: req.storeId!, archived: false } });
       if (!product) return { error: "NOT_FOUND" as const };
       const updated = await tx.product.updateMany({
-        where: { id: productId, archived: false, ...(quantity < 0 ? { stock: { gte: Math.abs(quantity) } } : {}) },
+        where: { id: productId, storeId: req.storeId!, archived: false, ...(quantity < 0 ? { stock: { gte: Math.abs(quantity) } } : {}) },
         data: { stock: { increment: quantity } },
       });
       if (updated.count !== 1) return { error: "INSUFFICIENT" as const };
       const movement = await tx.stockMovement.create({
-        data: { productId, userId: req.authUser!.id, type: type as MovementType, quantity, note },
+        data: { storeId: req.storeId!, productId, userId: req.authUser!.id, type: type as MovementType, quantity, note },
         include: { product: { select: { id: true, name: true, stock: true } }, user: { select: { name: true } } },
       });
       return { movement, before: product.stock, after: product.stock + quantity };
