@@ -115,7 +115,7 @@ authRouter.patch("/users/:id", requireAuth, requireRoles(Role.ADMINISTRATOR), as
       return;
     }
 
-    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) {
       res.status(404).json({ success: false, message: "Employee not found" });
       return;
