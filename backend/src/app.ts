@@ -16,6 +16,7 @@ import { dashboardRouter } from "./routes/dashboard.routes";
 import { inventoryRouter } from "./routes/inventory.routes";
 import { reportsRouter } from "./routes/reports.routes";
 import { settingsRouter } from "./routes/settings.routes";
+import { storesRouter } from "./routes/stores.routes";
 
 export const app = express();
 
@@ -55,6 +56,7 @@ app.use(`${env.API_PREFIX}/dashboard`, dashboardRouter);
 app.use(`${env.API_PREFIX}/inventory`, inventoryRouter);
 app.use(`${env.API_PREFIX}/reports`, reportsRouter);
 app.use(`${env.API_PREFIX}/settings`, settingsRouter);
+app.use(`${env.API_PREFIX}/stores`, storesRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
