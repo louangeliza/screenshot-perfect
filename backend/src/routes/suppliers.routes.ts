@@ -29,7 +29,7 @@ suppliersRouter.get("/", async (req, res, next) => {
         { email: { contains: search, mode: "insensitive" as const } },
         { phone: { contains: search, mode: "insensitive" as const } },
       ],
-    } : {};
+    } : {}) };
     const [items, total] = await prisma.$transaction([
       prisma.supplier.findMany({
         where, include: { _count: { select: { purchases: true } } },
