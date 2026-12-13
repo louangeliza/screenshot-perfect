@@ -137,7 +137,7 @@ authRouter.patch("/users/:id", requireAuth, requireStore, requireRoles(Role.ADMI
     }
 
     if (membership!.role === Role.ADMINISTRATOR && membership!.active && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
-      const activeAdmins = await prisma.storeMembership.count({ where: { storeId: req.storeId!, role: Role.ADMINISTRATOR, active: true } });
+      const activeAdmins = await prisma.storeMembership.count({ where: { storeId: req.storeId!, role: Role.ADMINISTRATOR, active: true, user: { active: true } } });
       if (activeAdmins <= 1) {
         res.status(400).json({ success: false, message: "At least one active administrator account must remain" });
         return;
