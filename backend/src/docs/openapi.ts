@@ -19,6 +19,7 @@ export const openApiSpec = {
     { name: "Dashboard", description: "Store overview, sales analytics, and inventory alerts" },
     { name: "Reports", description: "Date-filtered sales, product, inventory, and purchase reports" },
     { name: "Settings", description: "Store identity, currency, tax, receipt and alert preferences" },
+    { name: "Stores", description: "Create and switch between store workspaces" },
   ],
   components: {
     securitySchemes: {
@@ -412,6 +413,22 @@ export const openApiSpec = {
           "400": { description: "Invalid date range or range longer than 366 days" },
           "401": { description: "Missing or invalid token" },
         },
+      },
+    },
+    "/stores": {
+      get: {
+        tags: ["Stores"],
+        summary: "List the authenticated user's stores",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Stores and the user's role in each store" }, "401": { description: "Missing or invalid token" } },
+      },
+      post: {
+        tags: ["Stores"],
+        summary: "Create a store workspace",
+        description: "The authenticated user is automatically added as an Administrator of the new store.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name"], properties: { name: { type: "string", minLength: 2, maxLength: 150, example: "Downtown Supermarket" } } } } } },
+        responses: { "201": { description: "Store created and creator assigned Administrator role" }, "400": { description: "Invalid store name" }, "401": { description: "Missing or invalid token" } },
       },
     },
     "/settings": {
