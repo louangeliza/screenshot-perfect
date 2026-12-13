@@ -22,7 +22,7 @@ const navigation = [
 ] as const;
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
-  const { data, role, user, authLoading, signIn, signOut } = useStore();
+  const { data, role, user, authLoading, signIn, signOut, stores, activeStore, switchStore, addStore } = useStore();
   const path = useRouterState({ select: s => s.location.pathname });
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -34,6 +34,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [loginBusy, setLoginBusy] = useState(false);
   const [activeInventoryCount, setActiveInventoryCount] = useState<number | null>(null);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [addStoreOpen, setAddStoreOpen] = useState(false);
+  const [newStoreName, setNewStoreName] = useState('');
+  const [storeBusy, setStoreBusy] = useState(false);
+  const [storeError, setStoreError] = useState('');
   const active = navigation.find(n => n.path === path);
   const alerts = data.products.filter(p => lowStock(p) || nearExpiry(p, data.settings.expiryDays));
 
@@ -95,12 +99,26 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </button>
         {workspaceOpen && (
           <div className="absolute left-3 right-3 top-full z-50 mt-2 rounded-lg border bg-card p-3 shadow-lg">
-            <div className="flex items-center gap-2 border-b pb-3">
-              <span className="location-icon"><ShoppingCart size={16}/></span>
-              <div className="min-w-0">
-                <strong className="block truncate text-sm">{data.settings.name || 'Store workspace'}</strong>
-                <small className="block truncate text-xs text-muted-foreground">Current store</small>
+            <div className="border-b pb-3">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Your stores</p>
+              <div className="max-h-52 space-y-1 overflow-y-auto">
+                {stores.map(store => (
+                  <button key={store.id} type="button"
+                    className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm hover:bg-muted ${activeStore?.id === store.id ? 'bg-muted font-semibold' : ''}`}
+                    onClick={async () => {
+                      if (store.id === activeStore?.id) { setWorkspaceOpen(false); return; }
+                      try { await switchStore(store.id); }
+                      catch (error) { setStoreError(error instanceof Error ? error.message : 'Could not switch stores.'); }
+                    }}>
+                    <span className="min-w-0 truncate">{store.name}</span>
+                    <span className="ml-2 shrink-0 text-xs text-muted-foreground">{store.role.replace('_', ' ')}</span>
+                  </button>
+                ))}
               </div>
+              <Button variant="outline" className="mt-2 w-full"
+                onClick={() => { setWorkspaceOpen(false); setAddStoreOpen(true); setStoreError(''); }}>
+                + Add a store
+              </Button>
             </div>
             <div className="py-3">
               <p className="truncate text-sm font-medium">{user.name}</p>
@@ -129,6 +147,30 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <main className="page-content">{children}</main>
       <footer className="workspace-footer"><span>© {new Date().getFullYear()} {data.settings.name}. All rights reserved.</span><span><i/> API connected <span className="footer-version">v1.0.0</span></span></footer>
     </div>
+    <Modal title="Add a store" open={addStoreOpen} onClose={()=>{if(!storeBusy)setAddStoreOpen(false);}}>
+      <form className="space-y-4" onSubmit={async event => {
+        event.preventDefault();
+        setStoreBusy(true);
+        setStoreError('');
+        try {
+          await addStore(newStoreName.trim());
+          setAddStoreOpen(false);
+          setNewStoreName('');
+        } catch (error) {
+          setStoreError(error instanceof Error ? error.message : 'Could not create store.');
+        } finally {
+          setStoreBusy(false);
+        }
+      }}>
+        <p className="text-sm text-muted-foreground">Create another supermarket workspace. Your account will automatically become its Administrator.</p>
+        <label className="field"><span>Store name</span><Input required minLength={2} maxLength={150} value={newStoreName} onChange={event=>setNewStoreName(event.target.value)} placeholder="e.g. Downtown Supermarket"/></label>
+        {storeError && <p className="text-sm text-destructive" role="alert">{storeError}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" disabled={storeBusy} onClick={()=>setAddStoreOpen(false)}>Cancel</Button>
+          <Button type="submit" disabled={storeBusy || newStoreName.trim().length<2}>{storeBusy?'Creating…':'Create store'}</Button>
+        </div>
+      </form>
+    </Modal>
     <Modal title={panel==='search'?'Search store':panel==='notifications'?'Notifications':panel==='profile'?'Your account':'Help & support'} open={Boolean(panel)} onClose={()=>setPanel('')}>
       {panel==='search'?<><SearchInput value={query} onChange={setQuery} placeholder="Search products, SKU or barcode…"/><div className="search-results">{data.products.filter(p=>!p.archived&&`${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(query.toLowerCase())).slice(0,8).map(p=><Button key={p.id} variant="ghost" asChild><Link to="/products" onClick={()=>setPanel('')}><Package/><span>{p.name}<small>{p.sku}</small></span><ArrowUpRight/></Link></Button>)}</div></>:panel==='notifications'?<div className="notification-list">{alerts.map(p=><Link key={p.id} to="/inventory" onClick={()=>setPanel('')}><span className="alert-icon"><Package size={18}/></span><div><strong>{p.name}</strong><p>{lowStock(p)?`${p.stock} in stock · minimum ${p.minimum}`:`Expires ${p.expiry}`}</p></div><Status tone="warning">Attention</Status></Link>)}</div>:panel==='profile'?<><div className="profile-summary"><span className="avatar">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><div><strong>{user.name}</strong><p>{user.email}</p></div></div><p className="muted-note">Signed in with your store account.</p><Button variant="outline" onClick={()=>{setPanel('');signOut();}}><LogOut/> Sign out</Button></>:<div className="help-content"><p>For store assistance, contact your manager.</p><strong>{data.settings.phone}</strong><p>{data.settings.address}</p></div>}
     </Modal>
