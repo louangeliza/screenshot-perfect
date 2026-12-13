@@ -147,7 +147,7 @@ purchasesRouter.post("/:id/receive", requireRoles(Role.ADMINISTRATOR, Role.MANAG
           where: { id: item.id }, data: { receivedQty: { increment: receipt.quantity } },
         });
         await tx.product.update({
-          where: { id: item.productId },
+          where: { id: item.productId, storeId: req.storeId! },
           data: { stock: { increment: receipt.quantity }, cost: item.unitCost },
         });
         await tx.stockMovement.create({
