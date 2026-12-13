@@ -49,6 +49,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const available = await getStores();
     if (!available.length) throw new Error("Your account is not assigned to any store.");
     const selected = available.find(store => store.id === preferredId) ?? available[0];
+    if (!selected) throw new Error("Your account is not assigned to any store.");
     setStores(available);
     setActiveStore(selected);
     setActiveStoreId(selected.id);
