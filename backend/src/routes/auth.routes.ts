@@ -5,7 +5,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { env } from "../config/env";
 import { prisma } from "../lib/prisma";
-import { requireAuth, requireRoles } from "../middleware/auth.middleware";
+import { requireAuth, requireRoles, requireStore } from "../middleware/auth.middleware";
 
 export const authRouter = Router();
 
@@ -44,7 +44,10 @@ authRouter.post("/bootstrap", async (req, res, next) => {
     const { name, email, password } = parsed.data;
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role: Role.ADMINISTRATOR },
+      data: {
+        name, email, passwordHash, role: Role.ADMINISTRATOR,
+        memberships: { create: { storeId: "legacy-store", role: Role.ADMINISTRATOR } },
+      },
     });
     res.status(201).json({
       success: true,
@@ -89,19 +92,23 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
 });
 
 
-authRouter.get("/users", requireAuth, requireRoles(Role.ADMINISTRATOR), async (_req, res, next) => {
+authRouter.get("/users", requireAuth, requireStore, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
   try {
-    const users = await prisma.user.findMany({
-      orderBy: [{ createdAt: "desc" }, { name: "asc" }],
-      select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+    const memberships = await prisma.storeMembership.findMany({
+      where: { storeId: req.storeId!, active: true },
+      include: { user: { select: { id: true, name: true, email: true, active: true, createdAt: true } } },
+      orderBy: [{ createdAt: "desc" }],
     });
+    const users = memberships.map(({ user, role, active }) => ({
+      ...user, role, active: active && user.active,
+    }));
     res.json({ success: true, data: users });
   } catch (error) {
     next(error);
   }
 });
 
-authRouter.patch("/users/:id", requireAuth, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
+authRouter.patch("/users/:id", requireAuth, requireStore, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
   try {
     const parsed = z.object({
       name: z.string().trim().min(2).max(100).optional(),
@@ -115,21 +122,22 @@ authRouter.patch("/users/:id", requireAuth, requireRoles(Role.ADMINISTRATOR), as
       return;
     }
 
-    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) } });
+    const membership = await prisma.storeMembership.findUnique({ where: { storeId_userId: { storeId: req.storeId!, userId: String(req.params.id) } }, include: { user: true } });
+    const existing = membership?.user;
     if (!existing) {
       res.status(404).json({ success: false, message: "Employee not found" });
       return;
     }
 
-    const nextRole = parsed.data.role ?? existing.role;
+    const nextRole = parsed.data.role ?? membership!.role;
     const nextActive = parsed.data.active ?? existing.active;
     if (existing.id === req.authUser!.id && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
       res.status(400).json({ success: false, message: "You cannot deactivate or remove administrator access from your own account" });
       return;
     }
 
-    if (existing.role === Role.ADMINISTRATOR && existing.active && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
-      const activeAdmins = await prisma.user.count({ where: { role: Role.ADMINISTRATOR, active: true } });
+    if (membership!.role === Role.ADMINISTRATOR && membership!.active && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
+      const activeAdmins = await prisma.storeMembership.count({ where: { storeId: req.storeId!, role: Role.ADMINISTRATOR, active: true } });
       if (activeAdmins <= 1) {
         res.status(400).json({ success: false, message: "At least one active administrator account must remain" });
         return;
@@ -144,14 +152,20 @@ authRouter.patch("/users/:id", requireAuth, requireRoles(Role.ADMINISTRATOR), as
     };
     if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 12);
 
-    const user = await prisma.user.update({ where: { id: existing.id }, data });
-    res.json({ success: true, message: "Employee updated", data: publicUser(user) });
+    const user = await prisma.user.update({ where: { id: existing.id }, data: {
+      name: data.name, email: data.email, active: data.active, passwordHash: data.passwordHash,
+    } });
+    const updatedMembership = await prisma.storeMembership.update({
+      where: { storeId_userId: { storeId: req.storeId!, userId: existing.id } },
+      data: { role: nextRole, active: nextActive },
+    });
+    res.json({ success: true, message: "Employee updated", data: { ...publicUser(user), role: updatedMembership.role, active: user.active && updatedMembership.active } });
   } catch (error) {
     next(error);
   }
 });
 
-authRouter.post("/users", requireAuth, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
+authRouter.post("/users", requireAuth, requireStore, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
   try {
     const parsed = createUserSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -161,7 +175,10 @@ authRouter.post("/users", requireAuth, requireRoles(Role.ADMINISTRATOR), async (
     const { name, email, password, role } = parsed.data;
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role },
+      data: {
+        name, email, passwordHash, role,
+        memberships: { create: { storeId: req.storeId!, role, active: true } },
+      },
     });
     res.status(201).json({ success: true, data: publicUser(user) });
   } catch (error) {
