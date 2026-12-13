@@ -153,7 +153,7 @@ authRouter.patch("/users/:id", requireAuth, requireStore, requireRoles(Role.ADMI
     if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 12);
 
     const user = await prisma.user.update({ where: { id: existing.id }, data: {
-      name: data.name, email: data.email, passwordHash: data.passwordHash,
+      name: data.name, email: data.email, active: parsed.data.active === true ? true : undefined, passwordHash: data.passwordHash,
     } });
     const updatedMembership = await prisma.storeMembership.update({
       where: { storeId_userId: { storeId: req.storeId!, userId: existing.id } },
