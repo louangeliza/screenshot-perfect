@@ -95,6 +95,13 @@ productsRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.INV
       res.status(400).json({ success: false, message: "Invalid product data", errors: parsed.error.flatten() });
       return;
     }
+    if (parsed.data.categoryId) {
+      const category = await prisma.category.findFirst({ where: { id: parsed.data.categoryId, storeId: req.storeId! } });
+      if (!category) {
+        res.status(400).json({ success: false, message: "Category not found in this store" });
+        return;
+      }
+    }
     const product = await prisma.product.create({ data: { ...parsed.data, storeId: req.storeId! }, include: { category: true } });
     res.status(201).json({ success: true, data: product });
   } catch (error) {
@@ -108,6 +115,13 @@ productsRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role
     if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
       res.status(400).json({ success: false, message: "Provide valid product fields to update", ...(parsed.success ? {} : { errors: parsed.error.flatten() }) });
       return;
+    }
+    if (parsed.data.categoryId) {
+      const category = await prisma.category.findFirst({ where: { id: parsed.data.categoryId, storeId: req.storeId! } });
+      if (!category) {
+        res.status(400).json({ success: false, message: "Category not found in this store" });
+        return;
+      }
     }
     const existing = await prisma.product.findFirst({
       where: { id: req.params.id, storeId: req.storeId!, archived: false },
@@ -128,7 +142,7 @@ productsRouter.patch("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role
 productsRouter.delete("/:id", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), async (req, res, next) => {
   try {
     const existing = await prisma.product.findFirst({
-      where: { id: req.params.id, archived: false },
+      where: { id: req.params.id, storeId: req.storeId!, archived: false },
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Product not found" });
