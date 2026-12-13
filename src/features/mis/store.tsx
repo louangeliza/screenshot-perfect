@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { MockMisService, type MisService } from '@/services/mis-service';
-import { clearAuthToken, getCurrentUser, getAuthToken, loginWithPassword, type AuthUser } from '@/services/api-client';
+import {
+  clearAuthToken, getCurrentUser, getAuthToken, loginWithPassword,
+  getActiveStoreId, setActiveStoreId, getStores, createStore,
+  type AuthUser, type StoreWorkspace,
+} from '@/services/api-client';
 import type { StoreData, Role, Settings } from '@/services/types';
 import { getStoreSettings } from '@/services/settings-api';
 import { toast } from 'sonner';
@@ -13,6 +17,10 @@ interface ContextValue {
   setRole: (role: Role) => void;
   user: AuthUser | null;
   authLoading: boolean;
+  stores: StoreWorkspace[];
+  activeStore: StoreWorkspace | null;
+  switchStore: (storeId: string) => Promise<void>;
+  addStore: (name: string) => Promise<void>;
   updateSettings: (settings: Settings) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
@@ -33,12 +41,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState(service.data);
   const [role, setRole] = useState<Role>("Administrator");
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [stores, setStores] = useState<StoreWorkspace[]>([]);
+  const [activeStore, setActiveStore] = useState<StoreWorkspace | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  useEffect(() => {
-    if (!getAuthToken()) return;
-    getStoreSettings().then(settings => setData(current => ({ ...current, settings }))).catch(error => toast.error(error instanceof Error ? error.message : "Could not load store settings."));
-  }, []);
+  async function loadWorkspace(preferredId?: string | null) {
+    const available = await getStores();
+    if (!available.length) throw new Error("Your account is not assigned to any store.");
+    const selected = available.find(store => store.id === preferredId) ?? available[0];
+    setStores(available);
+    setActiveStore(selected);
+    setActiveStoreId(selected.id);
+    setRole(frontendRole(selected.role));
+    const settings = await getStoreSettings();
+    setData(current => ({ ...current, settings }));
+  }
 
   useEffect(() => {
     if (!getAuthToken()) {
@@ -46,21 +63,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return;
     }
     getCurrentUser()
-      .then((current) => { setUser(current); setRole(frontendRole(current.role)); })
-      .catch(() => { clearAuthToken(); setUser(null); })
+      .then(async current => {
+        setUser(current);
+        await loadWorkspace(getActiveStoreId());
+      })
+      .catch(() => {
+        clearAuthToken();
+        setActiveStore(null);
+        setStores([]);
+        setUser(null);
+      })
       .finally(() => setAuthLoading(false));
   }, []);
 
   async function signIn(email: string, password: string) {
     const current = await loginWithPassword(email, password);
     setUser(current);
-    setRole(frontendRole(current.role));
+    try {
+      await loadWorkspace(getActiveStoreId());
+    } catch (error) {
+      clearAuthToken();
+      setUser(null);
+      throw error;
+    }
+  }
+
+  async function switchStore(storeId: string) {
+    const selected = stores.find(store => store.id === storeId);
+    if (!selected) throw new Error("You do not have access to that store.");
+    setActiveStoreId(selected.id);
+    setActiveStore(selected);
+    setRole(frontendRole(selected.role));
     try {
       const settings = await getStoreSettings();
-      setData(previous => ({ ...previous, settings }));
+      setData(current => ({ ...current, settings }));
+      window.location.reload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not load store settings.");
+      toast.error(error instanceof Error ? error.message : "Could not switch stores.");
+      throw error;
     }
+  }
+
+  async function addStore(name: string) {
+    const created = await createStore(name);
+    const available = await getStores();
+    setStores(available);
+    setActiveStoreId(created.id);
+    setActiveStore(created);
+    setRole(frontendRole(created.role));
+    const settings = await getStoreSettings();
+    setData(current => ({ ...current, settings }));
+    window.location.reload();
   }
 
   function updateSettings(settings: Settings) {
@@ -69,6 +122,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   function signOut() {
     clearAuthToken();
+    setActiveStore(null);
+    setStores([]);
     setUser(null);
     toast.success("You have signed out.");
   }
@@ -86,7 +141,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <StoreContext.Provider value={{ data, service, run, role, setRole, user, authLoading, signIn, signOut, updateSettings }}>
+    <StoreContext.Provider value={{
+      data, service, run, role, setRole, user, authLoading, stores, activeStore,
+      switchStore, addStore, signIn, signOut, updateSettings,
+    }}>
       {children}
     </StoreContext.Provider>
   );
