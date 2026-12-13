@@ -139,3 +139,22 @@ export async function getDashboardOverview(from: string, to: string) {
   const query = new URLSearchParams({ from, to });
   return apiRequest<DashboardOverview>(`/dashboard/overview?${query.toString()}`);
 }
+
+export interface StoreWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  role: AuthUser["role"];
+  createdAt: string;
+}
+
+export function getStores() {
+  return apiRequest<StoreWorkspace[]>("/stores");
+}
+
+export function createStore(name: string) {
+  return apiRequest<StoreWorkspace>("/stores", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
