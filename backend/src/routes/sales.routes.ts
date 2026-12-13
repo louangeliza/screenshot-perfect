@@ -100,7 +100,7 @@ salesRouter.post("/", requireRoles(Role.ADMINISTRATOR, Role.MANAGER, Role.CASHIE
 
       for (const item of items) {
         const updated = await tx.product.updateMany({
-          where: { id: item.productId, archived: false, stock: { gte: item.quantity } },
+          where: { id: item.productId, storeId: req.storeId!, archived: false, stock: { gte: item.quantity } },
           data: { stock: { decrement: item.quantity } },
         });
         if (updated.count !== 1) throw new Error(`SALE_INSUFFICIENT_STOCK:${byId.get(item.productId)!.name}`);
@@ -161,7 +161,7 @@ salesRouter.post("/:id/refund", requireRoles(Role.ADMINISTRATOR, Role.MANAGER), 
       if (!sale.refunded.equals(0)) return { error: "ALREADY_REFUNDED" as const };
       await tx.sale.update({ where: { id: sale.id, storeId: req.storeId! }, data: { refunded: sale.total } });
       for (const item of sale.items) {
-        await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
+        await tx.product.updateMany({ where: { id: item.productId, storeId: req.storeId! }, data: { stock: { increment: item.quantity } } });
         await tx.stockMovement.create({
           data: {
             storeId: req.storeId!, productId: item.productId, userId: req.authUser!.id, type: MovementType.RETURN,
