@@ -88,7 +88,16 @@ export function setAuthToken(token: string) {
   window.sessionStorage.setItem(TOKEN_KEY, token);
 }
 
-export function getActiveStoreId() {\n  if (typeof window === "undefined") return null;\n  return window.localStorage.getItem(ACTIVE_STORE_KEY);\n}\n\nexport function setActiveStoreId(storeId: string) {\n  window.localStorage.setItem(ACTIVE_STORE_KEY, storeId);\n}\n\nexport function clearAuthToken() {
+export function getActiveStoreId() {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(ACTIVE_STORE_KEY);
+}
+
+export function setActiveStoreId(storeId: string) {
+  window.localStorage.setItem(ACTIVE_STORE_KEY, storeId);
+}
+
+export function clearAuthToken() {
   if (typeof window !== "undefined") window.sessionStorage.removeItem(TOKEN_KEY);
 }
 
@@ -96,7 +105,9 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const token = getAuthToken();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", `Bearer ${token}`);\n  const storeId = getActiveStoreId();\n  if (storeId) headers.set("X-Store-Id", storeId);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const storeId = getActiveStoreId();
+  if (storeId) headers.set("X-Store-Id", storeId);
 
   let response: Response;
   try {
