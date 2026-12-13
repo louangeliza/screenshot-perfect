@@ -95,7 +95,7 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
 authRouter.get("/users", requireAuth, requireStore, requireRoles(Role.ADMINISTRATOR), async (req, res, next) => {
   try {
     const memberships = await prisma.storeMembership.findMany({
-      where: { storeId: req.storeId!, active: true },
+      where: { storeId: req.storeId! },
       include: { user: { select: { id: true, name: true, email: true, active: true, createdAt: true } } },
       orderBy: [{ createdAt: "desc" }],
     });
