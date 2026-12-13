@@ -66,6 +66,7 @@ CREATE UNIQUE INDEX "Category_storeId_name_key" ON "Category"("storeId", "name")
 CREATE UNIQUE INDEX "Product_storeId_sku_key" ON "Product"("storeId", "sku");
 CREATE UNIQUE INDEX "Product_storeId_barcode_key" ON "Product"("storeId", "barcode");
 CREATE UNIQUE INDEX "Purchase_storeId_reference_key" ON "Purchase"("storeId", "reference");
+CREATE UNIQUE INDEX "StoreSettings_storeId_key" ON "StoreSettings"("storeId");
 
 CREATE INDEX "Category_storeId_idx" ON "Category"("storeId");
 CREATE INDEX "Product_storeId_name_idx" ON "Product"("storeId", "name");
