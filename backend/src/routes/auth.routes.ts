@@ -130,7 +130,7 @@ authRouter.patch("/users/:id", requireAuth, requireStore, requireRoles(Role.ADMI
     }
 
     const nextRole = parsed.data.role ?? membership!.role;
-    const nextActive = parsed.data.active ?? existing.active;
+    const nextActive = parsed.data.active ?? membership!.active;
     if (existing.id === req.authUser!.id && (!nextActive || nextRole !== Role.ADMINISTRATOR)) {
       res.status(400).json({ success: false, message: "You cannot deactivate or remove administrator access from your own account" });
       return;
@@ -153,7 +153,7 @@ authRouter.patch("/users/:id", requireAuth, requireStore, requireRoles(Role.ADMI
     if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 12);
 
     const user = await prisma.user.update({ where: { id: existing.id }, data: {
-      name: data.name, email: data.email, active: data.active, passwordHash: data.passwordHash,
+      name: data.name, email: data.email, passwordHash: data.passwordHash,
     } });
     const updatedMembership = await prisma.storeMembership.update({
       where: { storeId_userId: { storeId: req.storeId!, userId: existing.id } },
@@ -173,6 +173,29 @@ authRouter.post("/users", requireAuth, requireStore, requireRoles(Role.ADMINISTR
       return;
     }
     const { name, email, password, role } = parsed.data;
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      if (!existing.active) {
+        res.status(409).json({ success: false, message: "This account is inactive. Reactivate the account before adding it to another store." });
+        return;
+      }
+      const existingMembership = await prisma.storeMembership.findUnique({
+        where: { storeId_userId: { storeId: req.storeId!, userId: existing.id } },
+      });
+      if (existingMembership) {
+        res.status(409).json({ success: false, message: "This employee already belongs to this store." });
+        return;
+      }
+      const membership = await prisma.storeMembership.create({
+        data: { storeId: req.storeId!, userId: existing.id, role, active: true },
+      });
+      res.status(201).json({
+        success: true,
+        message: "Existing account added to this store. They can use their current password.",
+        data: { ...publicUser(existing), role: membership.role, active: membership.active },
+      });
+      return;
+    }
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
       data: {
