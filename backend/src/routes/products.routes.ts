@@ -47,7 +47,7 @@ productsRouter.get("/", async (req, res, next) => {
 
     if (req.query.lowStock === "true" && !archived) {
       const matching = await prisma.product.findMany({
-        where, include: { category: true }, orderBy: { name: "asc" },
+        where, include: { category: true }, orderBy: [{ createdAt: "desc" }, { name: "asc" }],
       });
       const lowStockItems = matching.filter((item) => item.stock <= item.minimum);
       const start = (page - 1) * limit;
@@ -61,7 +61,7 @@ productsRouter.get("/", async (req, res, next) => {
 
     const [items, total] = await prisma.$transaction([
       prisma.product.findMany({
-        where, include: { category: true }, orderBy: { name: "asc" },
+        where, include: { category: true }, orderBy: [{ createdAt: "desc" }, { name: "asc" }],
         skip: (page - 1) * limit, take: limit,
       }),
       prisma.product.count({ where }),
