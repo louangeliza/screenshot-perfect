@@ -4,6 +4,7 @@ import type { Employee, Product, Purchase, Sale, Supplier, Settings, MovementTyp
 
 const service = new MockMisService(createMockData());
 const storeId = "demo-store-windmart";
+const demoStores = [{ id: storeId, name: service.data.settings.name, slug: "windmart-demo", role: "ADMINISTRATOR", createdAt: DEMO_TODAY }];
 const demoUser = { id: "demo-admin", name: "Demo Administrator", email: "demo@windmart.rw", role: "ADMINISTRATOR" as const, active: true };
 const roleToApi = (role: Employee["role"]) => ({ Administrator: "ADMINISTRATOR", Manager: "MANAGER", Cashier: "CASHIER", "Inventory staff": "INVENTORY_STAFF" } as const)[role];
 const roleFromApi = (role: string): Employee["role"] => ({ ADMINISTRATOR: "Administrator", MANAGER: "Manager", CASHIER: "Cashier", INVENTORY_STAFF: "Inventory staff" } as Record<string, Employee["role"]>)[role] ?? "Cashier";
@@ -62,6 +63,7 @@ function reports(from: string, to: string) {
   return {period:{from,to},currency:service.data.settings.currency,sales:{revenue,transactions:active.length,units:active.reduce((n,s)=>n+s.items.reduce((v,i)=>v+i.quantity,0),0),costOfGoods:cost,grossProfit:revenue-cost,grossMargin:revenue?Math.round((revenue-cost)/revenue*100):0,refunds:sales.filter(s=>s.refunded).reduce((n,s)=>n+s.total,0),trend:overview.salesTrend},productPerformance:[...productMap].map(([productId,v])=>({productId,name:service.data.products.find(p=>p.id===productId)?.name??"Product",...v,profit:v.revenue-v.cost})),inventory:{products:inventoryProducts,totalProducts:products.length,totalUnits:products.reduce((n,p)=>n+p.stock,0),totalValueAtCost:products.reduce((n,p)=>n+p.stock*p.cost,0),lowStockCount:inventoryProducts.filter(p=>p.status==="LOW_STOCK").length,expiredCount:inventoryProducts.filter(p=>p.status==="EXPIRED").length,nearingExpiryCount:inventoryProducts.filter(p=>p.status==="NEARING_EXPIRY").length},purchases:{orders:purchases.length,orderedValue:purchases.reduce((n,p)=>n+p.items.reduce((v,i)=>v+i.quantity*i.cost,0),0),receivedValue:purchases.reduce((n,p)=>n+p.items.reduce((v,i)=>v+i.received*i.cost,0),0),pendingValue:purchases.reduce((n,p)=>n+p.items.reduce((v,i)=>v+(i.quantity-i.received)*i.cost,0),0),unitsOrdered:purchases.reduce((n,p)=>n+p.items.reduce((v,i)=>v+i.quantity,0),0),unitsReceived:purchases.reduce((n,p)=>n+p.items.reduce((v,i)=>v+i.received,0),0),suppliers:[...supplierTotals].map(([supplierId,v])=>({supplierId,supplier:service.data.suppliers.find(s=>s.id===supplierId)?.name??"Supplier",...v}))}};
 }
 export function isDemoMode() { return import.meta.env.VITE_DEMO_MODE === "true"; }
+export function getDemoSnapshot() { return service.data; }
 
 export async function demoApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method=(init.method??"GET").toUpperCase();
@@ -72,8 +74,8 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
   let result: unknown;
   if(p==="/auth/login"&&method==="POST") result={token:"demo-session",user:demoUser};
   else if(p==="/auth/me") result=demoUser;
-  else if(p==="/stores"&&method==="GET") result=[{id:storeId,name:service.data.settings.name,slug:"windmart-demo",role:"ADMINISTRATOR",createdAt:DEMO_TODAY}];
-  else if(p==="/stores"&&method==="POST") result={id:`demo-store-${Date.now()}`,name:String(body.name),slug:String(body.name).toLowerCase().replace(/[^a-z0-9]+/g,"-"),role:"ADMINISTRATOR",createdAt:new Date().toISOString()};
+  else if(p==="/stores"&&method==="GET") result=demoStores.map(store => ({...store}));
+  else if(p==="/stores"&&method==="POST") { const created={id:`demo-store-${Date.now()}`,name:String(body.name),slug:String(body.name).toLowerCase().replace(/[^a-z0-9]+/g,"-"),role:"ADMINISTRATOR",createdAt:new Date().toISOString()}; demoStores.push(created); result=created; }
   else if(p==="/settings"&&method==="GET") result=service.data.settings;
   else if(p==="/settings"&&method==="PUT") { service.saveSettings(body as unknown as Settings); result=service.data.settings; }
   else if(p==="/categories") result=categories.map(c=>({...c,_count:{products:service.data.products.filter(x=>x.category===c.name).length}}));
@@ -99,5 +101,6 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
   else if(p==="/auth/users"&&method==="POST") { const e:Employee={id:`EMP-${Date.now()}`,name:String(body.name),email:String(body.email),role:roleFromApi(String(body.role)),active:true,phone:""};service.saveEmployee(e);result=employeeToApi(e); }
   else if(p.startsWith("/auth/users/")&&method==="PATCH") { const old=service.data.employees.find(e=>e.id===id);if(!old)throw new Error("Employee not found.");const e={...old,...(body.name?{name:String(body.name)}:{}),...(body.email?{email:String(body.email)}:{}),...(body.role?{role:roleFromApi(String(body.role))}:{}),...(typeof body.active==="boolean"?{active:body.active}:{})};service.saveEmployee(e);result=employeeToApi(e); }
   else throw new Error(`Demo mode does not support ${method} ${p} yet.`);
+  if (method !== "GET" && typeof window !== "undefined") window.dispatchEvent(new Event("mis-demo-change"));
   return result as T;
 }
