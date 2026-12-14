@@ -1,3 +1,4 @@
+import { demoApiRequest, isDemoMode } from "./demo-api";
 const API_BASE_URL = import.meta.env['VITE_API_URL'] ?? "http://localhost:4000/api/v1";
 const TOKEN_KEY = "supermarket_mis_token";
 const ACTIVE_STORE_KEY = "supermarket_mis_active_store";
@@ -102,6 +103,7 @@ export function clearAuthToken() {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isDemoMode()) return demoApiRequest<T>(path, init);
   const token = getAuthToken();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
