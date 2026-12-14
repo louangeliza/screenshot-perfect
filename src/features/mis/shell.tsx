@@ -43,6 +43,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const alerts = data.products.filter(p => lowStock(p) || nearExpiry(p, data.settings.expiryDays));
 
   useEffect(() => {
+    const storeName = data.settings.name?.trim() || activeStore?.name?.trim() || 'Supermarket';
+    document.title = `${storeName} | Supermarket MIS`;
+  }, [data.settings.name, activeStore?.name]);
+
+  useEffect(() => {
     let active = true;
     getProducts(false)
       .then(products => { if (active) setActiveInventoryCount(products.filter(product => !product.archived && product.stock <= product.minimum).length); })
