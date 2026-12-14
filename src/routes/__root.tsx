@@ -84,14 +84,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "windmart | Supermarket workspace" },
-      { name: "description", content: "Sales, inventory, and daily operations for windmart supermarket." },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "windmart | Supermarket workspace" },
-      { property: "og:description", content: "Sales, inventory, and daily operations for windmart supermarket." },
+      { title: "Windmart | Supermarket MIS" },
+      { name: "description", content: "A supermarket management system for sales, inventory, purchasing, and daily operations." },
+      { property: "og:title", content: "Windmart | Supermarket MIS" },
+      { property: "og:description", content: "A supermarket management system for sales, inventory, purchasing, and daily operations." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -99,7 +97,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap" },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
