@@ -53,7 +53,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!selected) throw new Error("Your account is not assigned to any store.");
     setStores(available);
     setActiveStore(selected);
-    setActiveStoreId(selected.id);
+    if (!isDemoMode()) setActiveStoreId(selected.id);
     setRole(frontendRole(selected.role));
     const settings = await getStoreSettings();
     setData(current => ({ ...current, settings }));
@@ -106,7 +106,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function switchStore(storeId: string) {
     const selected = stores.find(store => store.id === storeId);
     if (!selected) throw new Error("You do not have access to that store.");
-    setActiveStoreId(selected.id);
+    if (!isDemoMode()) setActiveStoreId(selected.id);
     setActiveStore(selected);
     setRole(frontendRole(selected.role));
     try {
@@ -123,7 +123,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const created = await createStore(name);
     const available = await getStores();
     setStores(available);
-    setActiveStoreId(created.id);
+    if (!isDemoMode()) setActiveStoreId(created.id);
     setActiveStore(created);
     setRole(frontendRole(created.role));
     if (isDemoMode()) {
