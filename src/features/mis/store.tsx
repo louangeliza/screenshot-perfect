@@ -8,6 +8,7 @@ import {
 import type { StoreData, Role, Settings } from '@/services/types';
 import { getStoreSettings } from '@/services/settings-api';
 import { toast } from 'sonner';
+import { isDemoMode } from '@/services/demo-api';
 
 interface ContextValue {
   data: StoreData;
@@ -59,6 +60,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    if (isDemoMode()) {
+      setUser({ id: "demo-admin", name: "Demo Administrator", email: "demo@windmart.rw", role: "ADMINISTRATOR", active: true });
+      void loadWorkspace("demo-store-windmart")
+        .catch(error => toast.error(error instanceof Error ? error.message : "Could not start demo."))
+        .finally(() => setAuthLoading(false));
+      return;
+    }
     if (!getAuthToken()) {
       setAuthLoading(false);
       return;
@@ -78,6 +86,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function signIn(email: string, password: string) {
+    if (isDemoMode()) {
+      const current: AuthUser = { id: "demo-admin", name: "Demo Administrator", email: "demo@windmart.rw", role: "ADMINISTRATOR", active: true };
+      setUser(current);
+      await loadWorkspace("demo-store-windmart");
+      return;
+    }
     const current = await loginWithPassword(email, password);
     setUser(current);
     try {
@@ -122,6 +136,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   function signOut() {
+    if (isDemoMode()) {
+      window.location.reload();
+      return;
+    }
     clearAuthToken();
     setActiveStore(null);
     setStores([]);
