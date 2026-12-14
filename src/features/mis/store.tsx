@@ -112,7 +112,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const settings = await getStoreSettings();
       setData(current => ({ ...current, settings }));
-      window.location.reload();
+      if (!isDemoMode()) window.location.reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not switch stores.");
       throw error;
@@ -126,6 +126,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setActiveStoreId(created.id);
     setActiveStore(created);
     setRole(frontendRole(created.role));
+    if (isDemoMode()) {
+      const settings = { ...data.settings, name };
+      setData(current => ({ ...current, settings }));
+      return;
+    }
     const settings = await getStoreSettings();
     setData(current => ({ ...current, settings }));
     window.location.reload();
