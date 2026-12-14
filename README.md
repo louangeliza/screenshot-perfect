@@ -221,3 +221,24 @@ Authenticated requests use a Bearer token. Requests for a specific workspace inc
 ## Project status
 
 This repository contains the frontend and backend for the Supermarket MIS. The application is under active development; individual modules and workflows may continue to evolve.
+
+## Frontend demo mode
+
+The repository includes a browser-only demo so visitors can explore the interface without a running API or PostgreSQL database.
+
+Start the demo locally:
+
+```bash
+npm install
+npm run dev:demo
+```
+
+Build the static demo bundle:
+
+```bash
+npm run build:demo
+```
+
+Demo mode uses realistic sample records and an in-memory data adapter. Product changes, sales, refunds, inventory movements, purchase orders, supplier records, employee records, reports, and settings are simulated in the browser. Changes are shared between modules during the current page session, but are not written to localStorage, sessionStorage, or a server. Reloading the page starts a fresh demo with the original sample data.
+
+The normal `npm run dev` workflow remains connected to the real backend. Do not set `VITE_DEMO_MODE=true` in a production backend deployment; use the dedicated demo command or demo build instead.
