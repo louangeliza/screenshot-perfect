@@ -7,6 +7,7 @@ import { Modal, SearchInput, Status } from './shared';
 import { useStore } from './store';
 import { lowStock, nearExpiry, navigationForRole } from '@/services/mis-service';
 import { getProducts } from '@/services/product-api';
+import { isDemoMode } from '@/services/demo-api';
 
 const navigation = [
   { title: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -73,7 +74,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <label className="field"><span>Password</span><Input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>
         {loginError && <p className="text-sm text-destructive" role="alert">{loginError}</p>}
         <Button className="w-full" type="submit" disabled={loginBusy}>{loginBusy?'Signing in…':'Sign in'}</Button>
-        <p className="text-xs text-muted-foreground">Connects to your local MIS backend at localhost:4000.</p>
+        <p className="text-xs text-muted-foreground">{isDemoMode() ? "Demo access is automatic. No account or backend required." : "Connects to your MIS backend."}</p>
       </form>
     </div>
   );
@@ -143,7 +144,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       </div>
     </aside>
     <div className="workspace-main">
-      <header className="workspace-header"><div className="header-left"><Button variant="ghost" size="icon" title={collapsed?'Expand navigation':'Collapse navigation'} onClick={()=>{if(window.innerWidth<900)setMobile(!mobile);else setCollapsed(!collapsed);}}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</Button><span className="header-divider"/><strong>{active?.title??'Dashboard'}</strong></div><div className="header-right"><Button variant="ghost" className="global-search" onClick={()=>setPanel('search')}><Search/><span>Search anything…</span><kbd>⌘ K</kbd></Button><Button variant="ghost" size="icon" className="notification-button" title="Notifications" onClick={()=>setPanel('notifications')}><Bell/><span/></Button><span className="header-divider"/><Button variant="ghost" className="profile-button" onClick={()=>setPanel('profile')}><span className="avatar small">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><span>{user.name}</span><ChevronDown size={14}/></Button></div></header>
+      <header className="workspace-header"><div className="header-left"><Button variant="ghost" size="icon" title={collapsed?'Expand navigation':'Collapse navigation'} onClick={()=>{if(window.innerWidth<900)setMobile(!mobile);else setCollapsed(!collapsed);}}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</Button><span className="header-divider"/><strong>{active?.title??'Dashboard'}</strong></div><div className="header-right">{isDemoMode() && <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-700">DEMO · resets on refresh</span>}<Button variant="ghost" className="global-search" onClick={()=>setPanel('search')}><Search/><span>Search anything…</span><kbd>⌘ K</kbd></Button><Button variant="ghost" size="icon" className="notification-button" title="Notifications" onClick={()=>setPanel('notifications')}><Bell/><span/></Button><span className="header-divider"/><Button variant="ghost" className="profile-button" onClick={()=>setPanel('profile')}><span className="avatar small">{user.name.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()}</span><span>{user.name}</span><ChevronDown size={14}/></Button></div></header>
       <main className="page-content">{children}</main>
       <footer className="workspace-footer"><span>© {new Date().getFullYear()} {data.settings.name}. All rights reserved.</span><span><i/> API connected <span className="footer-version">v1.0.0</span></span></footer>
     </div>
