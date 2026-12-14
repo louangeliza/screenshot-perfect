@@ -33,7 +33,7 @@ suppliersRouter.get("/", async (req, res, next) => {
     const [items, total] = await prisma.$transaction([
       prisma.supplier.findMany({
         where, include: { _count: { select: { purchases: true } } },
-        orderBy: { name: "asc" }, skip: (page - 1) * limit, take: limit,
+        orderBy: [{ createdAt: "desc" }, { name: "asc" }], skip: (page - 1) * limit, take: limit,
       }),
       prisma.supplier.count({ where }),
     ]);
